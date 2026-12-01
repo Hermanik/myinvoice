@@ -70,7 +70,7 @@ final class IsdsResponseParserTest extends TestCase
     {
         $r = IsdsResponseParser::operationElement(DataboxFixtures::xml('password_info'), 'GetPasswordInfoResponse');
         $expiry = IsdsResponseParser::passwordExpiry($r);
-        self::assertSame('2027-01-15 10:30:00', $expiry->format('Y-m-d H:i:s'));
+        self::assertSame('2099-01-15 10:30:00', $expiry->format('Y-m-d H:i:s'));
     }
 
     public function testReceivedListEnvelopes(): void

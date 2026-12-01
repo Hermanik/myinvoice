@@ -24,7 +24,7 @@ final class DataboxServiceTest extends DataboxIntegrationTestCase
         self::assertFalse($box['credentials']['sync']['can_read']);
         self::assertTrue($box['credentials']['sync']['can_list']);
         self::assertSame('ok', $box['credentials']['sync']['last_check_status']);
-        self::assertSame('2027-01-15 10:30:00', $box['credentials']['sync']['password_expires_at']);
+        self::assertSame('2099-01-15 10:30:00', $box['credentials']['sync']['password_expires_at']);
         self::assertSame(['state' => 'ok', 'delivers' => false], $box['sync']);
 
         // Encryption round trip with the application's existing secret encryption.

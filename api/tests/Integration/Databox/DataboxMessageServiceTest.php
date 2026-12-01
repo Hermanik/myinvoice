@@ -236,7 +236,7 @@ final class DataboxMessageServiceTest extends DataboxIntegrationTestCase
         $this->isds->always('GetListOfSentMessages', DataboxFixtures::xml('list_sent'));
         $this->isds->always('GetDeliveryInfo', DataboxFixtures::xml('delivery_info'));
         $this->isds->always('GetSignedDeliveryInfo', DataboxFixtures::signedResponse('GetSignedDeliveryInfo', 'receipt'));
-        $this->sync->syncBox($this->storedBox($box['id']));
+        $this->sync->syncBox($this->storedBox($box['id']), self::fixtureNow());
         $sent = $this->messages->findByDmId($box['id'], 'sent', '4102001');
         $this->forgetOperations();
 

@@ -125,7 +125,7 @@ final class DataboxActionItemsTest extends DataboxIntegrationTestCase
     public function testAnExpiringPasswordIsReportedAWeekAhead(): void
     {
         $box = $this->connectBox();
-        self::assertArrayNotHasKey('databox_password_expiry', $this->databoxItems(), 'the fixture password expires in 2027');
+        self::assertArrayNotHasKey('databox_password_expiry', $this->databoxItems(), 'the fixture password expires far in the future');
 
         $soon = (new \DateTimeImmutable('+3 days'))->format('Y-m-d H:i:s');
         $this->db->pdo()->prepare('UPDATE databox_credentials SET password_expires_at = ? WHERE databox_id = ?')->execute([$soon, $box['id']]);

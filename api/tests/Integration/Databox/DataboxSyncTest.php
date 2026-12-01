@@ -249,8 +249,9 @@ final class DataboxSyncTest extends DataboxIntegrationTestCase
     {
         $box = $this->connectBox();
         $this->scriptMailbox();
+        $now = self::fixtureNow();
 
-        $first = $this->sync->syncBox($this->storedBox($box['id']));
+        $first = $this->sync->syncBox($this->storedBox($box['id']), $now);
         self::assertSame(1, $first['receipts']);
         $sent = $this->messages->findByDmId($box['id'], 'sent', '4102001');
         self::assertTrue($sent['has_delivery_info']);
@@ -258,7 +259,7 @@ final class DataboxSyncTest extends DataboxIntegrationTestCase
         self::assertStringContainsString('EV11', (string) $sent['delivery_info_xml']);
         self::assertSame('sealed-receipt', $this->messages->fileBytes($sent['id'], 'delivery_zfo'));
 
-        $second = $this->sync->syncBox($this->storedBox($box['id']));
+        $second = $this->sync->syncBox($this->storedBox($box['id']), $now);
         self::assertSame(0, $second['receipts'], 'a receipt that is complete is not fetched again');
     }
 
@@ -388,8 +389,8 @@ final class DataboxSyncTest extends DataboxIntegrationTestCase
     {
         $box = $this->connectBox();
         $this->scriptMailbox();
-        $this->sync->syncBox($this->storedBox($box['id']));
-        $now = new \DateTimeImmutable();
+        $now = self::fixtureNow();
+        $this->sync->syncBox($this->storedBox($box['id']), $now);
         $stuck = $this->messages->findByDmId($box['id'], 'sent', '4102001')['id'];
         $fresh = $this->messages->upsertEnvelope($box['id'], 'sent', ['dm_id' => '4102009', 'status' => 6, 'delivery_time' => $now->modify('-1 day')], $now)['id'];
         $this->db->pdo()->prepare('UPDATE databox_messages SET delivery_info_at = NULL, receipt_attempts = 3, receipt_retry_at = NULL WHERE id = ?')->execute([$stuck]);

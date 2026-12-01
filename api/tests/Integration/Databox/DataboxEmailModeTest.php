@@ -6,6 +6,7 @@ namespace MyInvoice\Tests\Integration\Databox;
 
 use MyInvoice\Service\Databox\DataboxException;
 use MyInvoice\Service\Databox\DataboxPrivileges;
+use MyInvoice\Service\Databox\DeliveryDates;
 use MyInvoice\Tests\Support\Databox\DatovkaNoticeFixtures as F;
 use MyInvoice\Tests\Support\Databox\DataboxFixtures;
 use MyInvoice\Tests\Support\Databox\DataboxIntegrationTestCase;
@@ -16,13 +17,14 @@ use MyInvoice\Tests\Support\Databox\DataboxIntegrationTestCase;
  */
 final class DataboxEmailModeTest extends DataboxIntegrationTestCase
 {
-    private function messageOf(array $box): int
+    private function messageOf(array $box, ?\DateTimeImmutable $deliveredAt = null): int
     {
+        $deliveredAt ??= self::yesterdayMorning();
         return $this->messages->insertFromEmailNotice($box['id'], [
             'dm_id' => F::DM_ID, 'sender_box_id' => F::SENDER_BOX, 'sender_name' => 'Úřad', 'sender_type' => null,
             'recipient_box_id' => $box['db_id'], 'recipient_name' => 'Jana', 'annotation' => 'Věc',
-            'delivery_time' => new \DateTimeImmutable('2026-11-09 09:30:00'),
-        ], new \DateTimeImmutable('2026-11-09 10:00:00'))['id'];
+            'delivery_time' => $deliveredAt,
+        ], $deliveredAt->modify('+30 minutes'))['id'];
     }
 
     private function assertRefused(callable $action, string $what): void
@@ -181,7 +183,8 @@ final class DataboxEmailModeTest extends DataboxIntegrationTestCase
     public function testTheDetailTellsThatTheMessageCanOnlyBeOpenedInThePortal(): void
     {
         $box = $this->connectEmailBox();
-        $id = $this->messageOf($box);
+        $deliveredAt = self::yesterdayMorning();
+        $id = $this->messageOf($box, $deliveredAt);
 
         $detail = $this->messageService->detail($this->supplierId, $id);
 
@@ -189,7 +192,7 @@ final class DataboxEmailModeTest extends DataboxIntegrationTestCase
         self::assertFalse($detail['open']['stored']);
         self::assertSame('email', $detail['source']);
         self::assertSame('in_box', $detail['state']);
-        self::assertSame('2026-11-19', $detail['open']['fiction_date']);
+        self::assertSame(DeliveryDates::fictionDate($deliveredAt)->format('Y-m-d'), $detail['open']['fiction_date']);
     }
 
     public function testRemovingTheBoxRemovesItsMessagesAndKeepsTheLog(): void
