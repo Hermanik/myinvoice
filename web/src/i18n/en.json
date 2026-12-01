@@ -3772,7 +3772,8 @@
       "login_otp": "Sign-in verification code",
       "email_profile_test": "Sending profile test",
       "work_report_link": "Work report tracking link",
-      "work_report_access_code": "Verification code for work report preview"
+      "work_report_access_code": "Verification code for work report preview",
+      "timeline_reminder": "Timeline reminders"
     },
     "self_delete_warning": "Cannot delete your own account."
   },
@@ -3953,6 +3954,7 @@
     "freq_daily_0300": "daily at 03:00",
     "freq_daily_0600": "daily at 06:00",
     "freq_daily_0630": "daily at 06:30",
+    "freq_daily_0700": "daily at 07:00",
     "freq_every_10_min": "every 10 min",
     "freq_every_30_min": "every 30 min",
     "freq_monthly_0710": "monthly on the 1st at 07:10",
@@ -5517,6 +5519,17 @@
     "settings_working_day": "Which working day",
     "settings_hint": "If you issue invoices on the last day of the month (taxable-supply date = last day), keep \"Last day of the month\".",
     "settings_saved": "Settings saved.",
+    "reminders": "E-mail reminders",
+    "reminders_intro": "A daily digest of what the timeline asks you to do, sent to {email}. The setting is yours only and applies to every company whose timeline you can see. When there is nothing to report, nothing is sent.",
+    "reminders_enabled": "Send me reminders",
+    "reminders_lead": "Days ahead",
+    "reminders_lead_hint": "An item is announced this many days before its due date, again the day before, on the day and once overdue – each stage only once.",
+    "reminders_weekly": "On Monday add the “This week and next” overview",
+    "reminders_saved": "Reminder settings saved.",
+    "reminders_invalid": "The number of days must be between 1 and 30.",
+    "reminders_test": "Send a test e-mail",
+    "reminders_test_hint": "Sends today's digest of the selected company to {email}, using the saved settings. Nothing is recorded as sent.",
+    "reminders_test_sent": "Test e-mail sent to {to}.",
     "estimate_box": {
       "title": "Estimate for {year}",
       "subtitle_lost": "The flat-tax regime does not apply for {year} – regular taxation is computed. The flat-tax advances already paid are credited: the tax part to the income tax, the rest to the insurance.",

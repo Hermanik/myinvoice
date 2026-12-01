@@ -110,6 +110,16 @@ final class CronCatalog
                 'requires_config' => 'purchase_invoice.inbox_dir',
             ],
             [
+                // Daily digest of the obligations timeline to the users who switched it on (at most one a day).
+                'script' => 'cron-timeline-reminders',
+                'recommended' => 'daily_0700',
+                'linux_cron' => '0 7 * * *',
+                'windows_schtasks' => '/sc daily /st 07:00',
+                'max_age_hours' => 36,
+                'weekdays_only' => false,
+                'critical' => false,
+            ],
+            [
                 'script' => 'cron-send-reminders',
                 'recommended' => 'weekdays_0900',
                 'linux_cron' => '0 9 * * 1-5',

@@ -1,0 +1,32 @@
+{% extends '_layout.txt.twig' %}
+
+{% block content %}
+Harmonogram
+-----------
+
+Dobrý den{% if name %} {{ name|raw }}{% endif %}, tohle vás v harmonogramu{% if supplier_name %} firmy {{ supplier_name|raw }}{% endif %} čeká (stav k {{ today|date('j. n. Y') }}).
+{% if sections|length == 0 %}
+
+Právě teď nic nevyžaduje pozornost.
+{% endif %}
+{% for section in sections %}
+
+== {{ section.title }} ==
+{% for item in section.items %}
+
+{{ item.date }} — {{ item.title|raw }}
+{% if item.short %}{% if item.amount %}Částka: {{ item.amount }}{% if item.estimated %} (odhad){% endif %}
+
+{% endif %}{% else %}{% if item.what %}Co udělat: {{ item.what|raw }}
+{% endif %}{% if item.warning %}Pozor: {{ item.warning|raw }}
+{% endif %}{% if item.amount %}Částka: {{ item.amount }}{% if item.estimated %} (odhad){% endif %}
+
+{% endif %}{% if item.legal %}Právní základ: {{ item.legal|raw }}
+{% endif %}{% endif %}{{ item.link|raw }}
+{% endfor %}
+{% endfor %}
+
+Celý harmonogram: {{ timelineLink|raw }}
+
+Upozornění vypnete nebo upravíte na stránce Harmonogram tlačítkem „Upozornění e-mailem“.
+{% endblock %}

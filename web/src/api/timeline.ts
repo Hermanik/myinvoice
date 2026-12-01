@@ -91,6 +91,20 @@ export interface TimelineSettings {
   invoicing_working_day: number
 }
 
+export interface TimelineReminderSettings {
+  enabled: boolean
+  /** An item is announced this many days ahead (1-30). */
+  lead_days: number
+  /** Monday: everything open that is due in this week and the next. */
+  weekly_overview: boolean
+}
+
+export interface TimelineReminders extends TimelineReminderSettings {
+  email: string
+  /** False until the database migration ran. */
+  available: boolean
+}
+
 export interface Timeline {
   today: string
   from: string
@@ -169,4 +183,13 @@ export const timelineApi = {
 
   saveSettings: (body: TimelineSettings) =>
     api.put<TimelineSettings>('/timeline/settings', body).then(r => r.data),
+
+  getReminders: () =>
+    api.get<TimelineReminders>('/timeline/reminders').then(r => r.data),
+
+  saveReminders: (body: TimelineReminderSettings) =>
+    api.put<TimelineReminders>('/timeline/reminders', body).then(r => r.data),
+
+  testReminders: () =>
+    api.post<{ to: string; subject: string; items: number }>('/timeline/reminders/test').then(r => r.data),
 }

@@ -45,6 +45,23 @@ export function presetRange(preset: RangePreset, today: string): { from: string;
   }
 }
 
+/**
+ * Where a link of a reminder e-mail points (`/timeline?item=<key>&date=<due>&supplier=<id>`): the item to highlight,
+ * the supplier it belongs to, and the shown range widened so that its date is inside.
+ */
+export function linkTarget(query: Record<string, unknown>, range: { from: string; to: string }) {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  const date = text(query.date)
+  const supplier = Number(text(query.supplier))
+  const valid = isYmd(date)
+  return {
+    key: text(query.item) || null,
+    supplier: Number.isInteger(supplier) && supplier > 0 ? supplier : null,
+    from: valid && date < range.from ? date : range.from,
+    to: valid && date > range.to ? date : range.to,
+  }
+}
+
 export function matchingPreset(from: string, to: string, today: string): RangePreset | null {
   return RANGE_PRESETS.find(p => {
     const r = presetRange(p, today)
@@ -154,7 +171,7 @@ export function formatParams(params: Record<string, unknown>, f: Pick<TextFormat
 /**
  * Parameters of the catalogue texts of an item: the server's own `params` formatted for display (dates, money in
  * CZK) plus the derived ones the texts refer to (`period_text`, `month_text`, `band_no`, `form_label`, `claims_text`,
- * `next_year`, `due`).
+ * `next_year`, `due`). The reminder e-mails prepare the same parameters in `TimelineTexts.php`.
  */
 export function textParams(item: Pick<TimelineItem, 'params' | 'due_date'>, f: TextFormatters): Record<string, unknown> {
   const p = item.params

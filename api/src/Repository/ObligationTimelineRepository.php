@@ -226,7 +226,11 @@ final class ObligationTimelineRepository
     /** Cleanup for supplier deletion, which runs with FOREIGN_KEY_CHECKS=0 (no cascade). */
     public function deleteForSupplier(int $supplierId): void
     {
-        foreach (['timeline_marks', 'timeline_custom_items', 'timeline_standing_orders', 'timeline_settings'] as $table) {
+        $tables = [
+            'timeline_marks', 'timeline_custom_items', 'timeline_standing_orders', 'timeline_settings',
+            'timeline_reminder_log', 'timeline_reminder_digests',
+        ];
+        foreach ($tables as $table) {
             if ($this->db->hasTable($table)) {
                 $this->db->pdo()->prepare("DELETE FROM {$table} WHERE supplier_id = ?")->execute([$supplierId]);
             }

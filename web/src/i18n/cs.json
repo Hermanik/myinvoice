@@ -3772,7 +3772,8 @@
       "login_otp": "Ověřovací kód pro přihlášení",
       "email_profile_test": "Test odesílacího profilu",
       "work_report_link": "Odkaz na sledování výkazu práce",
-      "work_report_access_code": "Ověřovací kód pro náhled výkazu práce"
+      "work_report_access_code": "Ověřovací kód pro náhled výkazu práce",
+      "timeline_reminder": "Upozornění z harmonogramu"
     },
     "self_delete_warning": "Nelze smazat vlastní účet."
   },
@@ -3953,6 +3954,7 @@
     "freq_daily_0300": "denně v 03:00",
     "freq_daily_0600": "denně v 06:00",
     "freq_daily_0630": "denně v 06:30",
+    "freq_daily_0700": "denně v 07:00",
     "freq_every_10_min": "každých 10 min",
     "freq_every_30_min": "každých 30 min",
     "freq_monthly_0710": "1. dne v měsíci v 07:10",
@@ -5526,6 +5528,17 @@
     "settings_working_day": "Který pracovní den",
     "settings_hint": "Vystavujete-li faktury poslední den měsíce (datum zdanitelného plnění = poslední den), nechte „Poslední den měsíce“.",
     "settings_saved": "Nastavení uloženo.",
+    "reminders": "Upozornění e-mailem",
+    "reminders_intro": "Denní souhrn toho, co je v harmonogramu potřeba udělat, na adresu {email}. Nastavení platí jen pro vás a pro každou firmu, jejíž harmonogram vidíte. Když není co hlásit, nic nepřijde.",
+    "reminders_enabled": "Posílat mi upozornění",
+    "reminders_lead": "Kolik dní předem",
+    "reminders_lead_hint": "Položka se ohlásí tolik dní před termínem, znovu den předem, v den termínu a po termínu – každý stupeň jen jednou.",
+    "reminders_weekly": "V pondělí přidat přehled „Tento a příští týden“",
+    "reminders_saved": "Nastavení upozornění uloženo.",
+    "reminders_invalid": "Počet dní musí být číslo od 1 do 30.",
+    "reminders_test": "Poslat zkušební e-mail",
+    "reminders_test_hint": "Pošle na {email} dnešní souhrn právě vybrané firmy podle uloženého nastavení. Do evidence odeslaných upozornění se nic nezapíše.",
+    "reminders_test_sent": "Zkušební e-mail odeslán na {to}.",
     "estimate_box": {
       "title": "Odhad za rok {year}",
       "subtitle_lost": "Paušální režim za {year} neplatí – počítá se řádné zdanění. Zaplacené paušální zálohy se započtou: daňová část na daň, ostatní na pojistné.",

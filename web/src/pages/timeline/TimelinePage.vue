@@ -6,8 +6,9 @@
  * payments (standing orders) and the timeline settings change what the server computes, so they reload it. Above the
  * list: the estimated surcharges of a year without the flat-tax regime.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import {
   timelineApi,
   type Timeline,
@@ -20,8 +21,10 @@ import Modal from '@/components/ui/Modal.vue'
 import StandingOrdersModal from '@/components/timeline/StandingOrdersModal.vue'
 import TimelineEstimate from '@/components/timeline/TimelineEstimate.vue'
 import TimelineItemCard from '@/components/timeline/TimelineItemCard.vue'
+import TimelineReminderModal from '@/components/timeline/TimelineReminderModal.vue'
 import { formatMonth } from '@/composables/useFormat'
 import { useToast } from '@/composables/useToast'
+import { useSupplierStore } from '@/stores/supplier'
 import { appIsoDate } from '@/utils/date'
 import {
   RANGE_PRESETS,
@@ -30,6 +33,7 @@ import {
   countByCategory,
   filterItems,
   isYmd,
+  linkTarget,
   matchingPreset,
   presetRange,
   statusOf,
@@ -41,9 +45,11 @@ const { t } = useI18n()
 const toast = useToast()
 
 const today = ref(appIsoDate())
-const initial = presetRange('rest_and_next', today.value)
-const from = ref(initial.from)
-const to = ref(initial.to)
+// A link from a reminder e-mail names an item to show (and its supplier).
+const target = linkTarget(useRoute().query, presetRange('rest_and_next', today.value))
+const highlight = ref(target.key)
+const from = ref(target.from)
+const to = ref(target.to)
 const activePreset = computed(() => matchingPreset(from.value, to.value, today.value))
 
 const data = ref<Timeline | null>(null)
@@ -52,6 +58,7 @@ const error = ref('')
 const busyKey = ref<string | null>(null)
 
 const ordersOpen = ref(false)
+const remindersOpen = ref(false)
 
 const statusFilter = ref<StatusFilter>('all')
 const categories = ref<TimelineCategory[]>([])
@@ -78,8 +85,24 @@ async function load(silent = false) {
   }
 }
 
+/** The linked item is of another supplier: switch to it, which takes a reload like the supplier switcher does. */
+async function switchSupplier(id: number | null): Promise<boolean> {
+  const suppliers = useSupplierStore()
+  if (!id || id === suppliers.currentSupplierId || !suppliers.availableSuppliers.some(s => s.id === id)) return false
+  suppliers.setSupplier(id)
+  await nextTick()
+  window.location.reload()
+  return true
+}
+
 watch([from, to], () => { void load() })
-onMounted(() => { void load() })
+onMounted(async () => {
+  if (await switchSupplier(target.supplier)) return
+  await load()
+  if (!highlight.value) return
+  await nextTick()
+  document.querySelector(`[data-key="${CSS.escape(highlight.value)}"]`)?.scrollIntoView({ block: 'center' })
+})
 
 function applyPreset(p: RangePreset) {
   const r = presetRange(p, today.value)
@@ -108,6 +131,7 @@ function toggleCategory(c: TimelineCategory) {
 }
 
 const STATUS_FILTERS: StatusFilter[] = ['all', 'todo', 'done', 'overdue']
+const HEADER_BUTTON = 'cursor-pointer h-9 px-3 rounded-md border border-neutral-300 bg-surface text-sm text-neutral-700 hover:bg-neutral-50'
 
 // ---- marks (optimistic: the server's answer replaces the mark, the status follows locally) ----
 function patchItem(key: string, patch: (i: TimelineItem) => void) {
@@ -247,7 +271,10 @@ async function removeCustom(item: TimelineItem) {
         <p class="text-sm text-neutral-500 mt-0.5">{{ t('timeline.subtitle') }}</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" class="cursor-pointer h-9 px-3 rounded-md border border-neutral-300 bg-surface text-sm text-neutral-700 hover:bg-neutral-50" data-testid="timeline-orders" @click="ordersOpen = true">
+        <button type="button" :class="HEADER_BUTTON" data-testid="timeline-reminders" @click="remindersOpen = true">
+          {{ t('timeline.reminders') }}
+        </button>
+        <button type="button" :class="HEADER_BUTTON" data-testid="timeline-orders" @click="ordersOpen = true">
           {{ t('timeline.standing_orders') }}
         </button>
         <button type="button" class="cursor-pointer h-9 px-3 rounded-md bg-primary-600 text-white text-sm hover:bg-primary-700" data-testid="timeline-add" @click="openAdd">
@@ -329,12 +356,13 @@ async function removeCustom(item: TimelineItem) {
               <span class="flex-1 border-t-2 border-danger-500/60"></span>
             </div>
           </li>
-          <TimelineItemCard v-else :item="row.item" :busy="busyKey === row.item.key"
+          <TimelineItemCard v-else :item="row.item" :busy="busyKey === row.item.key" :highlighted="highlight === row.item.key"
             @toggle="toggleDone" @note="saveNote" @edit="openEdit" @remove="removeCustom" />
         </template>
       </ol>
     </template>
 
+    <TimelineReminderModal v-if="remindersOpen" @close="remindersOpen = false" />
     <StandingOrdersModal v-if="ordersOpen && data" :settings="data.settings" @close="ordersOpen = false" @changed="load(true)" />
 
     <!-- Custom task form -->

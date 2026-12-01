@@ -1,0 +1,52 @@
+{% extends '_layout.html.twig' %}
+
+{% block content %}
+<h1 style="margin:0 0 8px;font-size:22px;font-weight:600;color:#15131D;">Harmonogram</h1>
+
+<p style="margin:0 0 16px;">
+  Dobrý den{% if name %} {{ name }}{% endif %}, tohle vás v harmonogramu{% if supplier_name %} firmy <strong>{{ supplier_name }}</strong>{% endif %} čeká (stav k {{ today|date('j. n. Y') }}).
+</p>
+
+{% if sections|length == 0 %}
+<p style="margin:0 0 16px;">Právě teď nic nevyžaduje pozornost.</p>
+{% endif %}
+
+{% for section in sections %}
+<h2 style="margin:24px 0 8px;font-size:16px;font-weight:600;color:{% if section.code == 'overdue' %}#B91C1C{% else %}#15131D{% endif %};">{{ section.title }}</h2>
+  {% for item in section.items %}
+    {% if item.short %}
+<p style="margin:0 0 6px;font-size:14px;">
+  {{ item.date }} — <a href="{{ item.link }}" style="color:{{ accent }};text-decoration:none;">{{ item.title }}</a>{% if item.amount %} · {{ item.amount }}{% if item.estimated %} (odhad){% endif %}{% endif %}
+</p>
+    {% else %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;border:1px solid #E7E3EE;border-radius:8px;border-collapse:separate;">
+  <tr>
+    <td style="padding:12px 16px;">
+      <div style="font-size:13px;color:#7A748C;">{{ item.date }}</div>
+      <div style="font-size:15px;font-weight:600;color:#15131D;margin:2px 0 6px;">{{ item.title }}</div>
+      {% if item.what %}<div style="font-size:14px;margin:0 0 6px;">{{ item.what|nl2br }}</div>{% endif %}
+      {% if item.warning %}<div style="font-size:13px;color:#C2410C;margin:0 0 6px;">{{ item.warning }}</div>{% endif %}
+      {% if item.amount %}<div style="font-size:14px;color:#15131D;">Částka: <strong>{{ item.amount }}</strong>{% if item.estimated %} (odhad){% endif %}</div>{% endif %}
+      {% if item.legal %}<div style="font-size:12px;color:#7A748C;">Právní základ: {{ item.legal }}</div>{% endif %}
+      <div style="margin-top:8px;font-size:14px;"><a href="{{ item.link }}" style="color:{{ accent }};font-weight:600;text-decoration:none;">Otevřít v harmonogramu →</a></div>
+    </td>
+  </tr>
+</table>
+    {% endif %}
+  {% endfor %}
+{% endfor %}
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px;">
+  <tr>
+    <td style="border-radius:8px;background:{{ accent }};">
+      <a href="{{ timelineLink }}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
+        Otevřít harmonogram
+      </a>
+    </td>
+  </tr>
+</table>
+
+<p style="margin:16px 0 0;font-size:13px;color:#7A748C;">
+  Upozornění vypnete nebo upravíte na stránce Harmonogram tlačítkem „Upozornění e-mailem“.
+</p>
+{% endblock %}

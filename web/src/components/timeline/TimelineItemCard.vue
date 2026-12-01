@@ -12,7 +12,7 @@ import TimelineEstimate from '@/components/timeline/TimelineEstimate.vue'
 import { formatDate, formatMonth, formatMoney } from '@/composables/useFormat'
 import { coveredByOrder, dateFormatters, formatParams, safeLink, textParams as buildTextParams } from '@/utils/timeline'
 
-const props = defineProps<{ item: TimelineItem; busy: boolean }>()
+const props = defineProps<{ item: TimelineItem; busy: boolean; highlighted?: boolean }>()
 // The events carry the item, so the parent can bind one stable handler for all cards instead of a closure per card.
 const emit = defineEmits<{
   (e: 'toggle', item: TimelineItem, done: boolean): void
@@ -131,6 +131,7 @@ function saveNote() {
       :class="[
         item.severity === 'warning' && !isDone ? 'border-warning-500/60' : 'border-neutral-200',
         isDone ? 'opacity-70' : '',
+        highlighted ? 'ring-2 ring-primary-500' : '',
       ]"
     >
       <!-- Date -->

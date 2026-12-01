@@ -5945,6 +5945,64 @@ paths:
         '409': { description: 'Chybí migrace 9012 (`migration_required`)' }
         '422': { description: 'Chyba validace (`validation_failed`)' }
 
+  /api/v1/timeline/reminders:
+    get:
+      tags: [Timeline]
+      summary: E-mailová upozornění z harmonogramu – nastavení přihlášeného uživatele
+      description: 'Jen session role `admin` a `accountant`. Nastavení je osobní, cizího uživatele měnit nejde.'
+      responses:
+        '200':
+          description: Nastavení (bez uloženého nastavení vypnuto, 7 dní, týdenní přehled zapnutý)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimelineReminders' }
+        '403': { description: Role readonly nebo API token }
+    put:
+      tags: [Timeline]
+      summary: Změní nastavení upozornění přihlášeného uživatele
+      description: 'Chybějící pole zůstanou beze změny.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                lead_days: { type: integer, minimum: 1, maximum: 30 }
+                weekly_overview: { type: boolean }
+      responses:
+        '200':
+          description: Uloženo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimelineReminders' }
+        '403': { description: Role readonly nebo API token }
+        '409': { description: 'Chybí migrace 9016 (`migration_required`)' }
+        '422': { description: 'Chyba validace (`validation_failed`)' }
+
+  /api/v1/timeline/reminders/test:
+    post:
+      tags: [Timeline]
+      summary: Pošle zkušební souhrn přihlášenému uživateli
+      description: 'Dnešní souhrn aktuálního dodavatele na e-mail přihlášeného uživatele, bez zápisu do evidence odeslaných.'
+      parameters:
+        - $ref: '#/components/parameters/SupplierIdHeader'
+      responses:
+        '200':
+          description: Odesláno
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  to: { type: string, format: email }
+                  subject: { type: string }
+                  items: { type: integer, description: 'Počet položek v souhrnu' }
+        '403': { description: Role readonly nebo API token }
+        '409': { description: 'Chybí migrace 9016 (`migration_required`)' }
+        '502': { description: 'E-mail se nepodařilo odeslat (`mail_failed`)' }
+
   # ── Klienti / vyhledávání — doplňující endpointy ─────────────────────────
   /api/v1/clients/{id}/vat-status:
     parameters:
@@ -7976,6 +8034,15 @@ components:
         valid_from: { type: string, format: date }
         valid_to: { type: string, format: date, nullable: true }
         note: { type: string, maxLength: 255, nullable: true }
+    TimelineReminders:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        lead_days: { type: integer, minimum: 1, maximum: 30 }
+        weekly_overview: { type: boolean }
+        email: { type: string, description: 'Adresa, na kterou souhrn chodí (e-mail účtu)' }
+        available: { type: boolean, description: '`false`, dokud neproběhla migrace 9016' }
+
     TimelineSettings:
       type: object
       properties:

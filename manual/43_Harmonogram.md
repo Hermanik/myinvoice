@@ -13,8 +13,8 @@ plátcovství DPH (Nastavení → Plátcovství DPH), z daňového profilu roku 
 Daňový optimalizátor), z vystavených faktur a z archivu podání. Pro každého dodavatele
 tedy platí stejná pravidla; jiná firma uvidí jiné položky.
 
-Nahoře jsou dvě tlačítka: **Pravidelné platby** (trvalé příkazy a nastavení harmonogramu,
-viz níže) a **Přidat vlastní úkol**. Pokud máš rok bez paušálního režimu, nad osou je
+Nahoře jsou tři tlačítka: **Upozornění e-mailem** (viz níže), **Pravidelné platby** (trvalé
+příkazy a nastavení harmonogramu, viz níže) a **Přidat vlastní úkol**. Pokud máš rok bez paušálního režimu, nad osou je
 blok **Odhad za rok …** s doplatky, které bude potřeba zaplatit.
 
 ## Období a filtry
@@ -232,6 +232,68 @@ Tlačítkem **Přidat vlastní úkol** založíš jednorázovou věc, kterou apl
 kategorii, poznámku a odkaz (cestu v aplikaci, např. `/clients`, nebo adresu http/https).
 U vlastního úkolu je políčko **Hotovo**, **Upravit** a **Smazat**.
 
+## Upozornění e-mailem
+
+Aby nic neuteklo, může ti Harmonogram posílat **denní souhrn e-mailem** (každé ráno kolem
+7:00 českého času). Tlačítkem **Upozornění e-mailem** si nastavíš:
+
+| Volba | Význam |
+|---|---|
+| **Posílat mi upozornění** | zapne nebo vypne souhrn pro tebe |
+| **Kolik dní předem** | 1–30, výchozí 7 |
+| **V pondělí přidat přehled „Tento a příští týden“** | výchozí zapnuto |
+
+Nastavení je **osobní**: každý (admin i účetní) si ho zapíná sám, nikdo nemůže přihlásit
+někoho jiného. Po instalaci jsou upozornění zapnutá jen stávajícím administrátorům; účetní
+a nově založení uživatelé je mají vypnutá. Role jen pro čtení je nedostává. Souhrn chodí
+na e-mail účtu, v jeho jazyce, zvlášť za každou firmu, jejíž harmonogram smíš vidět.
+
+### Co v e-mailu je
+
+- **Po termínu** – termín uplynul a položka není hotová,
+- **Dnes** – termín je dnes,
+- **Blíží se** – do termínu zbývá nejvýše tolik dní, kolik máš nastaveno, a znovu den předem,
+- **Tento a příští týden** – v pondělí všechno otevřené s termínem v následujících 14 dnech.
+
+U každé položky je název, den a datum, **Co udělat**, částka (u odhadu je to napsané),
+právní základ a odkaz, který položku v Harmonogramu otevře a zvýrazní. Předmět říká, kolik
+úkolů čeká a který je nejbližší.
+
+**Každá položka se v každém stupni** (předem, den předem, v den termínu, po termínu)
+**ohlásí jen jednou** a za den přijde nejvýše jeden e-mail. Když ráno úloha neproběhne,
+doběhne to při dalším spuštění. Posuneš-li termín vlastního úkolu, ohlásí se znovu.
+Když není co hlásit, žádný e-mail nepřijde.
+
+**Neposílají se** hotové položky (ručně, automaticky i trvalým příkazem), platby, které
+trvalý příkaz teprve zaplatí (i když je částka příkazu nižší než záloha), položky ve stavu
+**Nepotvrzeno** a čistě informační upozornění. Výjimkou je **doplatek pojistného**: ten se
+hlásí před termínem a v den termínu, jako „po termínu“ ale ne. U termínu, který připadá na
+nepracovní den, e-mail upozorní, že platba musí být na účtu včas.
+
+### Zkušební e-mail
+
+**Poslat zkušební e-mail** pošle hned na tvou adresu souhrn právě vybrané firmy, jak by
+vypadal dnes (přehled na dva týdny přidá v kterýkoli den, je-li zapnutý). Pošle se i prázdný,
+aby sis ověřil odesílání pošty, a nic se nezapíše – ranní souhrn to neovlivní. Zkoušej po
+**Uložit**: platí uložené nastavení.
+
+Text e-mailu jde upravit v **Systém → E-mail šablony** (šablona *Upozornění z harmonogramu*).
+
+### Úloha na serveru
+
+Souhrny posílá plánovaná úloha `cron-timeline-reminders` (v Docker image je zapnutá sama,
+jinak viz [Cron skripty](05_Po_instalaci.md)). Odkazy v e-mailu se skládají z adresy
+aplikace (`app.url`). Náhled bez odeslání:
+
+```bash
+php api/bin/cron-timeline-reminders.php --dry-run
+php api/bin/cron-timeline-reminders.php --dry-run --date=2026-12-14
+```
+
+Náhled vypíše, komu by co přišlo; nic neodešle ani nezapíše. Náhled na budoucí datum
+počítá s dnešními daty a s tím, co už bylo odesláno, takže ukáže i položky, které by se
+mezitím stihly ohlásit.
+
 ## Na co si dát pozor
 
 - Částky označené **odhad** nejsou závazné. Záloha na pojistné je **zákonné minimum**
@@ -250,5 +312,6 @@ U vlastního úkolu je políčko **Hotovo**, **Upravit** a **Smazat**.
 
 Harmonogram je dostupný jen z přihlášené relace (admin, účetní); API tokeny k němu přístup
 nemají. Kromě čtení osy a značek jsou tu endpointy trvalých příkazů
-(`/api/timeline/standing-orders`) a nastavení (`/api/timeline/settings`). Popis endpointů
+(`/api/timeline/standing-orders`), nastavení (`/api/timeline/settings`) a osobních upozornění
+e-mailem (`/api/timeline/reminders`). Popis endpointů
 najdeš v [REST API](41_API.md) / `openapi.yaml` pod štítkem *Timeline*.

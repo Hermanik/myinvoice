@@ -72,6 +72,29 @@ final class SupplierAccessResolver
     }
 
     /**
+     * Suppliers a user may work with, with the effective role on each - the rules of the request resolution, for code
+     * that runs outside a request (cron). A global admin and a user without membership rows see every supplier.
+     *
+     * @return array<int, string> supplier id => effective role
+     */
+    public function suppliersFor(int $userId, string $globalRole): array
+    {
+        $ids = $this->db->pdo()->query('SELECT id FROM supplier ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN);
+        $assignments = $globalRole === 'admin' ? [] : $this->assignmentsFor($userId);
+
+        $out = [];
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($assignments === []) {
+                $out[$id] = $globalRole;
+            } elseif (array_key_exists($id, $assignments)) {
+                $out[$id] = SupplierAccess::effectiveRole($globalRole, $assignments[$id]);
+            }
+        }
+        return $out;
+    }
+
+    /**
      * PAT bound na supplier_id. Globální admin i uživatel bez membershipu ho
      * dostane bez omezení; uživatel s membershipem jen když je bound supplier
      * v jeho přiřazených firmách (jinak denied — token nesmí obejít membership).
