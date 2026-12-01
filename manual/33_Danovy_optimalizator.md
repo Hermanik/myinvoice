@@ -53,7 +53,7 @@ ledna** a zůstat pod limitem.
 
 Při zaškrtnuté **vedlejší činnosti** přibude pod teploměrem ještě řádek
 **rozhodné částky pro povinnou účast na důchodovém (sociálním) pojištění**
-(2025 = 111 736 Kč, 2026 = 117 521 Kč dle ČSSZ). Na rozdíl od limitů výše se
+(2025 = 111 736 Kč, 2026 = 117 521 Kč, 2027 = 123 991 Kč). Na rozdíl od limitů výše se
 měří proti **projektovanému zisku** (příjmy − výdaje dle zvoleného paušálu /
 skutečných výdajů), ne proti příjmu — proto je samostatným řádkem mimo teploměr.
 Ukáže, zda zisk zůstane pod limitem (sociální pojištění z vedlejší činnosti se
