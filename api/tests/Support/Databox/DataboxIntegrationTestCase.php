@@ -175,6 +175,24 @@ abstract class DataboxIntegrationTestCase extends TestCase
         return $box;
     }
 
+    /**
+     * A moment shortly after the dates in the XML fixtures. Pass it as "now" where the age of a message matters, e.g.
+     * delivery receipts are only fetched for messages of the last 90 days.
+     */
+    protected static function fixtureNow(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('2026-11-03 10:00:00');
+    }
+
+    /**
+     * A delivery time whose fiction day is still ahead on the real clock, which the message detail and the unread
+     * summary read.
+     */
+    protected static function yesterdayMorning(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('yesterday 09:30');
+    }
+
     protected function scriptLogin(string $owner, string $user): void
     {
         $this->isds->queue('GetOwnerInfoFromLogin2', DataboxFixtures::xml($owner));

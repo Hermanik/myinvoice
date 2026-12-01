@@ -126,7 +126,7 @@ final class SubmissionFilingBridgeTest extends DataboxIntegrationTestCase
         $this->isds->always('GetListOfSentMessages', str_replace('4102001', '4102002', DataboxFixtures::xml('list_sent')));
         $this->isds->always('GetDeliveryInfo', DataboxFixtures::xml('delivery_info'));
         $this->isds->always('GetSignedDeliveryInfo', DataboxFixtures::signedResponse('GetSignedDeliveryInfo', $this->sealedReceipt()));
-        $report = $this->sync->syncBox($this->storedBox($box['id']));
+        $report = $this->sync->syncBox($this->storedBox($box['id']), self::fixtureNow());
 
         self::assertGreaterThanOrEqual(1, $report['receipts']);
         $row = $this->row($id);

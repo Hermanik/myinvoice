@@ -188,16 +188,17 @@ final class VatStatusServiceTest extends TestCase
     public function testCacheFlipsOnTheChangeDate(): void
     {
         $this->nonPayerSupplier();
-        $this->service->add(1, '2027-01-01', VatStatus::PAYER, null, null);
+        // Far in the future: add() refreshes the cache with the real today, which must stay before the change.
+        $this->service->add(1, '2098-01-01', VatStatus::PAYER, null, null);
 
-        self::assertFalse($this->service->refreshCache(1, '2026-12-31'), 'day before: nothing changes');
+        self::assertFalse($this->service->refreshCache(1, '2097-12-31'), 'day before: nothing changes');
         self::assertSame(0, (int) $this->cache()['is_vat_payer']);
 
-        $report = $this->service->refreshAllCaches('2027-01-01');
+        $report = $this->service->refreshAllCaches('2098-01-01');
 
         self::assertSame(['checked' => 1, 'changed' => 1, 'changed_supplier_ids' => [1]], $report);
         self::assertSame(1, (int) $this->cache()['is_vat_payer'], 'cron run on the change date flips the cache');
-        self::assertSame(0, $this->service->refreshAllCaches('2027-01-02')['changed'], 'idempotent');
+        self::assertSame(0, $this->service->refreshAllCaches('2098-01-02')['changed'], 'idempotent');
     }
 
     public function testCacheFollowsAnIdentifiedPeriod(): void
@@ -260,24 +261,27 @@ final class VatStatusServiceTest extends TestCase
     public function testFuturePayerRowIsAllowedWhileTheCurrentYearHasFlatTax(): void
     {
         $this->nonPayerSupplier('band1');
+        $year = (int) date('Y'); // the supplier-level band applies to the real current year
 
-        $this->service->add(1, '2027-01-01', VatStatus::PAYER, null, null);
+        $this->service->add(1, ($year + 1) . '-01-01', VatStatus::PAYER, null, null);
 
         self::assertCount(2, $this->rows());
-        self::assertSame([], $this->service->flatTaxConflictYears(1, $this->service->history(1), null, 2026));
+        self::assertSame([], $this->service->flatTaxConflictYears(1, $this->service->history(1), null, $year));
     }
 
     public function testPayerRowInAFlatTaxYearIsRefused(): void
     {
         $this->nonPayerSupplier('band1');
 
+        $year = date('Y');
+
         try {
-            // Mid-year registration: payer for part of 2026, the year that still has the band.
-            $this->service->add(1, '2026-12-01', VatStatus::PAYER, null, null);
+            // Registration during the current year: payer for part of the year that still has the band.
+            $this->service->add(1, "$year-12-01", VatStatus::PAYER, null, null);
             self::fail('Expected the flat tax rule to refuse the row');
         } catch (VatStatusException $e) {
             self::assertSame('vat_flat_tax_conflict', $e->errorCode);
-            self::assertStringContainsString('2026', $e->getMessage());
+            self::assertStringContainsString($year, $e->getMessage());
         }
         self::assertCount(1, $this->rows());
     }

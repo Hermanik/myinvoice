@@ -8,6 +8,7 @@ use MyInvoice\Repository\BankEmailNoticeRepository;
 use MyInvoice\Repository\DataboxEmailNoticeRepository;
 use MyInvoice\Service\Bank\EmailNotice\Dkim\DkimVerifier;
 use MyInvoice\Service\Bank\EmailNotice\EmailAuthenticationVerifier;
+use MyInvoice\Service\Databox\DeliveryDates;
 use MyInvoice\Service\Databox\EmailNotice\DataboxEmailNoticeScanner;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeAuthenticator;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeParser;
@@ -127,18 +128,20 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         return $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
     }
 
-    private function scan(): array
+    private function scan(?\DateTimeImmutable $now = null): array
     {
-        return $this->scanner->scanSupplier($this->supplierId, new \DateTimeImmutable('2026-11-09 10:00:00'));
+        return $this->scanner->scanSupplier($this->supplierId, $now ?? new \DateTimeImmutable('2026-11-09 10:00:00'));
     }
 
     public function testAGenuineNoticeCreatesTheMessageAndAlertsOnce(): void
     {
         $box = $this->connectEmailBox();
         $unreadBefore = $this->messages->unreadSummary($this->supplierId);
-        $this->mailbox->fill([$this->genuine(['message_id' => '<n-1@example.invalid>'])]);
+        $deliveredAt = self::yesterdayMorning();
+        $scannedAt = $deliveredAt->modify('+30 minutes');
+        $this->mailbox->fill([$this->genuine(['message_id' => '<n-1@example.invalid>', 'date' => $deliveredAt->format(\DATE_RFC2822)])]);
 
-        $summary = $this->scan();
+        $summary = $this->scan($scannedAt);
 
         self::assertSame('ok', $summary['status'], (string) $summary['message']);
         self::assertSame(1, $summary['fetched']);
@@ -155,7 +158,7 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         self::assertSame('Jana Testovací - podnikající fyzická osoba', $message['recipient_name']);
         self::assertSame('Výzva k podání kontrolního hlášení', $message['annotation']);
         self::assertSame(4, $message['status'], 'put into the box, not legally delivered');
-        self::assertSame('2026-11-09 09:30:00', $message['delivery_time'], 'the e-mail Date in the application time zone');
+        self::assertSame($deliveredAt->format('Y-m-d H:i:s'), $message['delivery_time'], 'the e-mail Date in the application time zone');
         self::assertNull($message['acceptance_time']);
         self::assertNull($message['acknowledged_at']);
         self::assertNull($message['sender_type']);
@@ -169,7 +172,7 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         self::assertSame($unreadBefore['tax_office'] + 1, $unread['tax_office']);
         self::assertSame($unreadBefore['undelivered'] + 1, $unread['undelivered']);
         $detail = $this->messageService->detail($this->supplierId, $message['id']);
-        self::assertSame('2026-11-19', $detail['open']['fiction_date'], 'delivery day + 10 days, a working day');
+        self::assertSame(DeliveryDates::fictionDate($deliveredAt)->format('Y-m-d'), $detail['open']['fiction_date']);
         self::assertCount(2, $detail['tax_office_hints']);
 
         self::assertCount(1, $this->alert->sent);
@@ -182,11 +185,11 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         self::assertSame('created', $log['detail']);
         self::assertSame($message['id'], (int) $log['databox_message_id']);
         self::assertSame(F::DM_ID, $log['dm_id']);
-        self::assertSame('2026-11-09 09:30:00', $log['received_at']);
+        self::assertSame($deliveredAt->format('Y-m-d H:i:s'), $log['received_at']);
 
         $settings = $this->notices->settings($this->supplierId);
         self::assertSame('ok', $settings['last_scan_status']);
-        self::assertSame('2026-11-09 10:00:00', $settings['last_scan_at']);
+        self::assertSame($scannedAt->format('Y-m-d H:i:s'), $settings['last_scan_at']);
     }
 
     public function testANoticeWhoseFictionDayIsOverIsHistoryNoAlertAndNoDashboardItem(): void
