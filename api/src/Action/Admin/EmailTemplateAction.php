@@ -27,7 +27,7 @@ final class EmailTemplateAction
      * Známé kódy šablon — fix list, ne dynamický.
      * Při přidání nového typu emailu rozšířit zde a v api/templates/email/.
      */
-    private const KNOWN = ['invoice_send', 'invoice_payment_thanks', 'invoice_reminder', 'proforma_reminder', 'invoice_approval', 'recurring_draft_reminder', 'password_reset', 'user_invite', 'login_otp', 'email_profile_test', 'work_report_link', 'work_report_access_code'];
+    private const KNOWN = ['invoice_send', 'invoice_payment_thanks', 'invoice_reminder', 'proforma_reminder', 'invoice_approval', 'recurring_draft_reminder', 'password_reset', 'user_invite', 'login_otp', 'email_profile_test', 'work_report_link', 'work_report_access_code', 'timeline_reminder'];
     private const LOCALES = ['cs', 'en'];
 
     public function __construct(
@@ -169,6 +169,8 @@ final class EmailTemplateAction
             'email_profile_test'=> 'Test odesílacího profilu',
             'work_report_link'  => 'Náhled na výkaz práce — MyInvoice.cz',
             'work_report_access_code' => 'Ověřovací kód pro náhled výkazu práce — MyInvoice.cz',
+            // The subject is composed from the items (counts and the nearest due date).
+            'timeline_reminder' => '{{ summary|raw }}',
         ];
         $en = [
             'invoice_send'      => 'Invoice {{ invoice.varsymbol }}',
@@ -183,6 +185,7 @@ final class EmailTemplateAction
             'email_profile_test'=> 'Sending profile test',
             'work_report_link'  => 'Work report preview — MyInvoice.cz',
             'work_report_access_code' => 'Verification code for work report preview — MyInvoice.cz',
+            'timeline_reminder' => '{{ summary|raw }}',
         ];
         return ($locale === 'en' ? $en : $cs)[$code] ?? '';
     }

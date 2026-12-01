@@ -20,4 +20,17 @@ final class SupplierAccess
         public readonly bool $denied,
         public readonly ?string $roleOverride,
     ) {}
+
+    /**
+     * The role that applies on a supplier: the membership override when there is one. A per-supplier assignment never
+     * raises anyone to the instance-wide admin, an `admin` override counts as `accountant`.
+     */
+    public static function effectiveRole(string $globalRole, ?string $override): string
+    {
+        return match ($override) {
+            null => $globalRole,
+            'admin' => 'accountant',
+            default => $override,
+        };
+    }
 }

@@ -126,7 +126,8 @@ final class DescriptionPlaceholders
         return $d->format($lang === 'en' ? 'M j, Y' : 'j. n. Y');
     }
 
-    private static function monthName(DateTimeImmutable $d, string $lang): string
+    /** "prosinec" / "December" */
+    public static function monthName(DateTimeImmutable $d, string $lang): string
     {
         $n = (int) $d->format('n');
         return $lang === 'en' ? $d->format('F') : self::MONTHS_CS[$n];

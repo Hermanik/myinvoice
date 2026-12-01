@@ -792,6 +792,10 @@ final class Routes
         $app->delete('/api/timeline/standing-orders/{id:[0-9]+}', [\MyInvoice\Action\Timeline\TimelineAction::class, 'deleteOrder']);
         $app->get   ('/api/timeline/settings',                    [\MyInvoice\Action\Timeline\TimelineAction::class, 'getSettings']);
         $app->put   ('/api/timeline/settings',                    [\MyInvoice\Action\Timeline\TimelineAction::class, 'saveSettings']);
+        // E-mail reminders of the signed-in user
+        $app->get   ('/api/timeline/reminders',                   [\MyInvoice\Action\Timeline\TimelineReminderAction::class, 'get']);
+        $app->put   ('/api/timeline/reminders',                   [\MyInvoice\Action\Timeline\TimelineReminderAction::class, 'save']);
+        $app->post  ('/api/timeline/reminders/test',              [\MyInvoice\Action\Timeline\TimelineReminderAction::class, 'test']);
 
         // Bank statements (M5b)
         $app->post ('/api/bank-statements/upload',           [BankStatementAction::class, 'upload']);

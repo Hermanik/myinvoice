@@ -5,6 +5,7 @@ import test from 'node:test'
 const {
   addDays, presetRange, matchingPreset, matchesStatus, filterItems, countByCategory, buildRows, dateFormatters,
   statusOf, coveredByOrder, textParams, formatParams, safeLink, isYmd, TIMELINE_CATEGORIES, STANDING_ORDER_TYPES,
+  linkTarget,
 } = await import('../src/utils/timeline.ts')
 
 const root = new URL('../src/', import.meta.url)
@@ -360,3 +361,46 @@ function readApiLinkLabels(php) {
   assert.ok(block, 'TimelineItem::LINKS')
   return [...block[1].matchAll(/^\s*'([a-z_]+)'\s*=>/gm)].map(m => m[1])
 }
+
+// ── e-mail reminders ──────────────────────────────────────────────────────
+
+test('a link of a reminder e-mail names the item and widens the range to its date', () => {
+  const range = { from: '2026-11-01', to: '2027-12-31' }
+  assert.deepEqual(linkTarget({}, range), { key: null, supplier: null, ...range })
+  assert.deepEqual(linkTarget({ item: 'pausal:2026-12', date: '2026-12-21', supplier: '3' }, range),
+    { key: 'pausal:2026-12', supplier: 3, ...range })
+  // An old e-mail: the item is before the default range.
+  assert.equal(linkTarget({ item: 'dph:2026-09', date: '2026-10-26' }, range).from, '2026-10-26')
+  assert.equal(linkTarget({ date: '2028-01-20' }, range).to, '2028-01-20')
+  assert.deepEqual(linkTarget({ date: '2026-02-30', supplier: 'x', item: ['a', 'b'] }, range), { key: null, supplier: null, ...range })
+})
+
+test('the page offers the reminder settings and highlights the linked item', async () => {
+  const page = await read('pages/timeline/TimelinePage.vue')
+  const modal = await read('components/timeline/TimelineReminderModal.vue')
+  const card = await read('components/timeline/TimelineItemCard.vue')
+  const api = await read('api/timeline.ts')
+
+  assert.match(page, /data-testid="timeline-reminders"/)
+  assert.match(page, /<TimelineReminderModal v-if="remindersOpen"/)
+  assert.match(page, /linkTarget\(useRoute\(\)\.query/)
+  assert.match(page, /:highlighted="highlight === row\.item\.key"/)
+  assert.match(card, /highlighted \? 'ring-2 ring-primary-500' : ''/)
+  for (const id of ['enabled', 'lead', 'weekly', 'save', 'test']) {
+    assert.match(modal, new RegExp(`data-testid="timeline-reminders-${id}"`), id)
+  }
+  assert.match(api, /get<TimelineReminders>\('\/timeline\/reminders'\)/)
+  assert.match(api, /put<TimelineReminders>\('\/timeline\/reminders', body\)/)
+  assert.match(api, /post<\{ to: string; subject: string; items: number \}>\('\/timeline\/reminders\/test'\)/)
+})
+
+test('the reminder texts exist in both languages and the template and job are named', async () => {
+  const [cs, en] = await Promise.all([readJson('i18n/cs.json'), readJson('i18n/en.json')])
+  const keys = (l) => Object.keys(l.timeline).filter(k => k === 'reminders' || k.startsWith('reminders_')).sort()
+  assert.equal(keys(cs).length, 11)
+  assert.deepEqual(keys(cs), keys(en))
+  for (const l of [cs, en]) {
+    assert.ok(l.users.et_known_codes.timeline_reminder)
+    assert.ok(l.cron_jobs.freq_daily_0700)
+  }
+})

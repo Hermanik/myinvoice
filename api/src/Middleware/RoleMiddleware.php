@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyInvoice\Middleware;
 
 use MyInvoice\Http\Json;
+use MyInvoice\Service\Tenant\SupplierAccess;
 use MyInvoice\Service\Tenant\SupplierAccessResolver;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -253,7 +254,7 @@ final class RoleMiddleware implements MiddlewareInterface
         if ($role !== '') {
             $access = $this->supplierAccess->resolve($request);
             if (!$access->denied && $access->roleOverride !== null) {
-                $override = $access->roleOverride === 'admin' ? 'accountant' : $access->roleOverride;
+                $override = SupplierAccess::effectiveRole($role, $access->roleOverride);
                 if ($override !== $role) {
                     $role = $override;
                     $user['role'] = $role;

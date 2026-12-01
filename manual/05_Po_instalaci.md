@@ -53,6 +53,7 @@ V `cmd/` jsou připravené `.cmd` (Windows Task Scheduler) i `.sh` (Linux cron) 
 | `cron-backup-documents` | 1× denně 02:35 |
 | `cron-bank-scan` | každých 30 min |
 | `cron-bank-email-notices` | každých 30 min |
+| `cron-timeline-reminders` | 1× denně 07:00 (e-mailová upozornění z [Harmonogramu](43_Harmonogram.md)) |
 | `cron-send-reminders` | 1× denně 09:00, Po–Pá |
 | `cron-refresh-vat-status` | 1× denně 00:05 |
 | `cron-databox-sync` | každou hodinu (minuta 17) |
