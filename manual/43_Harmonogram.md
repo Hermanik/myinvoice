@@ -138,8 +138,9 @@ profil roku není uložený (jen u letošního roku), počítá se s 60% výdajo
 odpočtů a odhad to říká.
 
 **Započtené zálohy**: u roku, který ztratil paušální režim, součet měsíčních paušálních
-záloh roku podle pásma a podle sazby platné v daném měsíci (u 1. pásma 2026 je to 9 984 Kč
-do června a 9 162 Kč od 1. 7.). Záloha se rozloží na tři části:
+záloh roku podle pásma a podle sazby platné v daném měsíci (u 1. pásma 2026 je to 9 162 Kč
+za všech dvanáct měsíců, zákon 90/2026 Sb. snížil 9 984 Kč zpětně od ledna). Záloha se
+rozloží na tři části:
 
 | Část | Výpočet |
 |---|---|
@@ -195,23 +196,32 @@ po termínu. Tlačítkem **Pravidelné platby** otevřeš okno, kde trvalé př�
 | **Druh platby** | Paušální daň · Sociální pojištění – záloha · Zdravotní pojištění – záloha · Záloha na daň z příjmů |
 | **Částka** | kolik příkaz platí |
 | **Den v měsíci** | 1–31; v kratším měsíci se platí poslední den měsíce (31. v únoru je 28. nebo 29.) |
+| **Platí** | za běžný měsíc (záloha za leden odchází v lednu nebo předem) nebo za předchozí měsíc (záloha za leden odchází v únoru); rozhoduje u měsíčních záloh |
 | **Platí od / do** | doba platnosti příkazu; „do" je volitelné |
 | **Poznámka** | např. z jakého účtu |
 
-**Jak se příkaz přiřadí k položce.** Platba příkazu je den v měsíci příkazu v nejpozdějším
-měsíci, ve kterém tento den **nepřipadá po termínu položky** a je nejvýše 31 dnů před ním
-(záloha na paušální daň je do 20., příkaz na 12. ji platí 12. téhož měsíce; zdravotní
-záloha je do 8., příkaz na 12. ji zaplatil 12. předchozího měsíce). Příkaz musí v den
-platby platit (v rozmezí od–do). Je-li takových příkazů víc, vyhrává ten s pozdějším
-začátkem platnosti.
+**Jak se příkaz přiřadí k položce.** Položku platí poslední platba příkazu, která
+nepřipadá **po termínu položky** a je nejvýše 31 dnů před ním. U měsíčních záloh (paušální
+daň, sociální a zdravotní pojištění) navíc rozhoduje volba **Platí**:
+
+- **za běžný měsíc** – zálohu za leden platí platba nejpozději v lednu. Zdravotní zálohu
+  za leden (splatnou 8. února) tak příkaz na 5. zaplatí 5. ledna. Příkaz na paušální daň
+  na 25. platí předem: zálohu za leden (splatnou 20. ledna) zaplatí už 25. prosince.
+- **za předchozí měsíc** – zálohu za leden platí platba v únoru, pokud stihne termín.
+  Příkaz na 5. zaplatí zdravotní zálohu za leden 5. února. Sociální záloha je splatná do
+  konce svého měsíce, takže za předchozí měsíc ji platit nejde.
+
+Záloha na daň z příjmů je čtvrtletní nebo pololetní a volba **Platí** se jí netýká. Příkaz
+musí v den platby platit (v rozmezí od–do). Je-li takových příkazů víc, vyhrává ten
+s pozdějším začátkem platnosti.
 
 - Den platby **už uplynul** → položka je **Hotovo**, zdroj „trvalým příkazem", a karta
   místo políčka ukáže „Placeno trvalým příkazem 12. 10.".
 - Den platby **teprve přijde** → položka je **Nadcházející** s poznámkou „Zaplatí trvalý
   příkaz …".
 - **Částka příkazu je vyšší** než splatná záloha → poznámka s **přeplatkem** za měsíc
-  (započte se, nebo si ho lze nechat vrátit). Například příkaz 9 984 Kč na paušální daň od
-  července 2026, kdy je 1. pásmo 9 162 Kč, dává přeplatek 822 Kč měsíčně.
+  (započte se, nebo si ho lze nechat vrátit). Například příkaz 9 984 Kč na paušální daň
+  v roce 2026, kdy je 1. pásmo 9 162 Kč, dává přeplatek 822 Kč měsíčně, za celý rok 9 864 Kč.
 - **Částka příkazu je nižší** než splatná záloha → upozornění na **nedoplatek** za měsíc.
 
 U roku, který ztratil paušální režim, blok odhadu navíc ukáže, kolik jsi trvalým příkazem

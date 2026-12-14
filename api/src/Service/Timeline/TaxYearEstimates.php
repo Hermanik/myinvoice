@@ -228,7 +228,7 @@ final class TaxYearEstimates
         $paid = 0.0;
         $overpaid = 0.0;
         foreach ($months as $month) {
-            $match = StandingOrders::match($orders, 'pausal', TaxCalendarService::pausalDueDate($year, $month));
+            $match = StandingOrders::match($orders, 'pausal', TaxCalendarService::pausalDueDate($year, $month), sprintf('%04d-%02d', $year, $month));
             if ($match === null) {
                 continue;
             }

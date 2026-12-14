@@ -10,6 +10,10 @@ export type TimelineCategory = (typeof TIMELINE_CATEGORIES)[number]
 export const STANDING_ORDER_TYPES = ['pausal', 'insurance_social', 'insurance_health', 'income_tax_advance'] as const
 export type StandingOrderType = (typeof STANDING_ORDER_TYPES)[number]
 
+/** The month a standing order pays for: the one it is executed in, or the one before (`pays_for` of an order). */
+export const STANDING_ORDER_PAYS_FOR = ['current', 'previous'] as const
+export type StandingOrderPaysFor = (typeof STANDING_ORDER_PAYS_FOR)[number]
+
 export type StatusFilter = 'all' | 'todo' | 'done' | 'overdue'
 export const RANGE_PRESETS = ['rest_and_next', 'next_90', 'this_year', 'next_year'] as const
 export type RangePreset = (typeof RANGE_PRESETS)[number]

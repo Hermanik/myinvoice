@@ -8,10 +8,14 @@ namespace MyInvoice\Service\Timeline;
  * Standing orders (trvalé příkazy) the owner pays regular obligations by. The application cannot see the bank account,
  * so the owner records the order and the timeline takes the items it covers as paid on the payment day.
  *
- * An item with due date D is covered by an order when the order is valid on its payment date P: the day of the month
- * of the order (clamped to the length of the month — 31 in February is the 28th) in the latest month in which that day
- * is not after D, and not more than 31 days before it. Among several orders covering the same item the one that
- * started last wins (an old order that was never ended must not hide the new one); the order id breaks a tie.
+ * An item due on D is covered by an order when the order is valid on its payment date P, the day of the month of the
+ * order clamped to the length of the month (31 in February is the 28th). P is the latest such day not after a cutoff
+ * and not more than 31 days before it; the cutoff is D, for a monthly obligation (flat-tax and insurance advances, for
+ * month M) paid by an order for the current month also the last day of M — a later payment is for the next month, so
+ * the health advance for January (due 8. 2.) is paid on 5. 1., not on 5. 2. An order for the previous month pays the
+ * obligation for M in M + 1, and a payment after D pays nothing (the item stays open).
+ * Among several orders covering the same item the one that started last wins (an old order that was never ended must
+ * not hide the new one); the order id breaks a tie.
  */
 final class StandingOrders
 {
@@ -26,38 +30,55 @@ final class StandingOrders
         'income_tax_advance'       => 'income_tax_advance',
     ];
 
+    /** The month an order pays for, the value of `timeline_standing_orders.pays_for`: its own one or the one before. */
+    public const PAYS_FOR = ['current', 'previous'];
+
     private const MAX_GAP_DAYS = 31;
 
     /**
-     * The date the order pays the obligation due on $dueDate, or null when no payment of the order falls into the
-     * 31 days up to the due date.
+     * The date the order pays the obligation due on $dueDate, or null when it does not pay it.
+     *
+     * @param string|null $period 'YYYY-MM' of a monthly obligation, null for an income tax advance
+     * @param string $paysFor one of {@see PAYS_FOR}, used with a period
      */
-    public static function paymentDate(int $dayOfMonth, string $dueDate): ?string
+    public static function paymentDate(int $dayOfMonth, string $dueDate, ?string $period = null, string $paysFor = 'current'): ?string
     {
         $due = new \DateTimeImmutable($dueDate);
-        foreach ([$due, $due->modify('first day of last month')] as $month) {
-            $payment = $month->setDate((int) $month->format('Y'), (int) $month->format('n'), min($dayOfMonth, (int) $month->format('t')));
-            if ($payment <= $due) {
-                return $payment >= $due->modify('-' . self::MAX_GAP_DAYS . ' days') ? $payment->format('Y-m-d') : null;
+        if ($period !== null && $paysFor === 'previous') {
+            $payment = self::dayIn((new \DateTimeImmutable("$period-01"))->modify('+1 month'), $dayOfMonth);
+            return $payment <= $due ? $payment->format('Y-m-d') : null;
+        }
+        $cutoff = $period === null ? $due : min($due, new \DateTimeImmutable("last day of $period"));
+        foreach ([$cutoff, $cutoff->modify('first day of last month')] as $month) {
+            $payment = self::dayIn($month, $dayOfMonth);
+            if ($payment <= $cutoff) {
+                return $payment >= $cutoff->modify('-' . self::MAX_GAP_DAYS . ' days') ? $payment->format('Y-m-d') : null;
             }
         }
         return null;
     }
 
+    /** The day of the order in the month of $month, clamped to the length of the month. */
+    private static function dayIn(\DateTimeImmutable $month, int $dayOfMonth): \DateTimeImmutable
+    {
+        return $month->setDate((int) $month->format('Y'), (int) $month->format('n'), min($dayOfMonth, (int) $month->format('t')));
+    }
+
     /**
      * The order that pays an item of the given order type due on $dueDate.
      *
-     * @param list<array{id:int, type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string}> $orders
+     * @param list<array{id:int, type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string}> $orders
+     * @param string|null $period 'YYYY-MM' of a monthly obligation ({@see paymentDate()})
      * @return array{order_id:int, paid_on:string, amount:float}|null
      */
-    public static function match(array $orders, string $type, string $dueDate): ?array
+    public static function match(array $orders, string $type, string $dueDate, ?string $period = null): ?array
     {
         $best = null;
         foreach ($orders as $order) {
             if ($order['type'] !== $type) {
                 continue;
             }
-            $paidOn = self::paymentDate($order['day_of_month'], $dueDate);
+            $paidOn = self::paymentDate($order['day_of_month'], $dueDate, $period, $order['pays_for']);
             if ($paidOn === null || $paidOn < $order['valid_from'] || ($order['valid_to'] !== null && $paidOn > $order['valid_to'])) {
                 continue;
             }
@@ -79,7 +100,13 @@ final class StandingOrders
     public static function cover(array $item, array $orders, string $today): ?array
     {
         $type = self::ITEM_TYPES[$item['type']] ?? null;
-        $match = $type === null ? null : self::match($orders, $type, $item['due_date']);
+        if ($type === null) {
+            return null;
+        }
+        // The flat-tax and insurance advances are monthly, an income tax advance is quarterly or half-yearly.
+        $params = (array) $item['params'];
+        $period = $type === 'income_tax_advance' ? null : sprintf('%04d-%02d', $params['year'], $params['month']);
+        $match = self::match($orders, $type, $item['due_date'], $period);
         if ($match === null) {
             return null;
         }

@@ -17,6 +17,9 @@ final class TaxOfficeMessageClassifierTest extends TestCase
             'by the box ID' => [['sender_box_id' => '7nyn2d9', 'sender_name' => 'cokoliv'], true],
             'regional office by name' => [['sender_box_id' => 'zzxx22t', 'sender_name' => 'Finanční úřad pro Jihomoravský kraj'], true],
             'territorial workplace by name' => [['sender_box_id' => 'zzxx22t', 'sender_name' => 'Finanční úřad pro Prahu 4 - Územní pracoviště'], true],
+            'territorial workplace by its box' => [['sender_box_id' => 'uu3n6vx', 'sender_name' => null], true],
+            'territorial workplace as the box register names it' => [['sender_box_id' => 'zzxx22t', 'sender_name' => 'Územní pracoviště v Opavě (Finanční úřad pro Moravskoslezský kraj)'], true],
+            'a workplace of another authority' => [['sender_box_id' => 'zzxx22t', 'sender_name' => 'Územní pracoviště Opava (Celní úřad pro Moravskoslezský kraj)'], false],
             'specialised office' => [['sender_box_id' => null, 'sender_name' => 'Specializovaný finanční úřad'], true],
             'general directorate' => [['sender_box_id' => null, 'sender_name' => 'Generální finanční ředitelství'], true],
             'appellate directorate, odd casing' => [['sender_box_id' => null, 'sender_name' => 'ODVOLACÍ FINANČNÍ ŘEDITELSTVÍ'], true],
@@ -51,6 +54,16 @@ final class TaxOfficeMessageClassifierTest extends TestCase
     {
         $r = TaxOfficeMessageClassifier::classify(['sender_box_id' => '7nyn2d9', 'sender_name' => 'Finanční úřad', 'annotation' => $annotation]);
         self::assertSame($kind, $r['kind']);
+    }
+
+    public function testTheVatRegistrationDecisionFromATerritorialWorkplace(): void
+    {
+        // Production message 24, delivered before the workplaces were known.
+        self::assertSame(['is_tax_office' => true, 'kind' => TaxOfficeMessageClassifier::KIND_OTHER], TaxOfficeMessageClassifier::classify([
+            'sender_box_id' => 'uu3n6vx',
+            'sender_name' => 'Územní pracoviště v Opavě (Finanční úřad pro Moravskoslezský kraj)',
+            'annotation' => 'Rozhodnutí o registraci k DPH',
+        ]));
     }
 
     public function testNonTaxMessagesHaveNoKind(): void

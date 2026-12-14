@@ -200,7 +200,7 @@ final class TimelineActionTest extends TestCase
         ]), new Response());
         self::assertSame(201, $created->getStatusCode());
         $order = $this->json($created);
-        self::assertEquals(['pausal', 9984.0, 12, '2099-01-01', null, 'Air Bank'], [$order['type'], $order['amount'], $order['day_of_month'], $order['valid_from'], $order['valid_to'], $order['note']]);
+        self::assertEquals(['pausal', 9984.0, 12, 'current', '2099-01-01', null, 'Air Bank'], [$order['type'], $order['amount'], $order['day_of_month'], $order['pays_for'], $order['valid_from'], $order['valid_to'], $order['note']]);
 
         $listed = $this->json($this->action->listOrders($this->request('GET', 'accountant'), new Response()))['items'];
         self::assertSame([$order], $listed);
@@ -208,6 +208,8 @@ final class TimelineActionTest extends TestCase
         // An edit that sends only some fields keeps the others.
         $updated = $this->json($this->action->updateOrder($this->request('PUT', 'admin', ['amount' => 9162, 'valid_to' => '2099-12-31']), new Response(), ['id' => (string) $order['id']]));
         self::assertEquals([9162.0, 12, '2099-12-31', 'pausal'], [$updated['amount'], $updated['day_of_month'], $updated['valid_to'], $updated['type']]);
+        $updated = $this->json($this->action->updateOrder($this->request('PUT', 'admin', ['pays_for' => 'previous']), new Response(), ['id' => (string) $order['id']]));
+        self::assertEquals(['previous', 9162.0], [$updated['pays_for'], $updated['amount']]);
 
         self::assertSame(200, $this->action->deleteOrder($this->request('DELETE', 'admin'), new Response(), ['id' => (string) $order['id']])->getStatusCode());
         self::assertSame(404, $this->action->deleteOrder($this->request('DELETE', 'admin'), new Response(), ['id' => (string) $order['id']])->getStatusCode());
@@ -219,10 +221,10 @@ final class TimelineActionTest extends TestCase
     {
         $this->requirePaymentTables();
         $bad = $this->action->createOrder($this->request('POST', 'admin', [
-            'type' => 'rent', 'amount' => -5, 'day_of_month' => 32, 'valid_from' => '2099-02-30', 'note' => str_repeat('x', 256),
+            'type' => 'rent', 'amount' => -5, 'day_of_month' => 32, 'pays_for' => 'next', 'valid_from' => '2099-02-30', 'note' => str_repeat('x', 256),
         ]), new Response());
         self::assertSame(422, $bad->getStatusCode());
-        self::assertEqualsCanonicalizing(['type', 'amount', 'day_of_month', 'valid_from', 'note'], array_keys($this->json($bad)['error']['fields']));
+        self::assertEqualsCanonicalizing(['type', 'amount', 'day_of_month', 'pays_for', 'valid_from', 'note'], array_keys($this->json($bad)['error']['fields']));
 
         $valid = ['type' => 'insurance_health', 'amount' => 3306, 'day_of_month' => 31, 'valid_from' => '2099-01-01'];
         foreach ([['amount' => 0], ['amount' => 'abc'], ['amount' => 10000000], ['day_of_month' => 0], ['day_of_month' => 'x'], ['valid_to' => '2098-12-31'], ['valid_to' => 'soon']] as $override) {
@@ -231,7 +233,8 @@ final class TimelineActionTest extends TestCase
         }
         $ok = $this->action->createOrder($this->request('POST', 'admin', $valid + ['valid_to' => '2099-01-01']), new Response());
         self::assertSame(201, $ok->getStatusCode(), 'day 31 is allowed (the last day of a shorter month), the window may be one day');
-        self::assertSame([], array_diff_key($this->json($ok), array_flip(['id', 'type', 'amount', 'day_of_month', 'valid_from', 'valid_to', 'note'])));
+        self::assertSame([], array_diff_key($this->json($ok), array_flip(['id', 'type', 'amount', 'day_of_month', 'pays_for', 'valid_from', 'valid_to', 'note'])));
+        self::assertSame('current', $this->json($ok)['pays_for'], 'an order pays the current month unless it says otherwise');
     }
 
     public function testStandingOrdersAndSettingsAreForAdminAndAccountantOnly(): void

@@ -21,7 +21,8 @@ use MyInvoice\Service\Tax\PausalSchedule;
  *           health part is the minimum advance; bands 2 and 3 are built on a profit and split in that proportion
  *   social  the rest
  *
- * For band 1 of 2026 (9 984 Kč): 100 + 3 306 + 6 578; from 1. 7. 2026 (9 162 Kč): 100 + 3 306 + 5 756. The proportion
+ * For band 1 of 2026 (9 162 Kč): 100 + 3 306 + 5 756; the 9 984 Kč announced before Act 90/2026 Sb. was
+ * 100 + 3 306 + 6 578. The proportion
  * for bands 2 and 3 is an approximation of the split the tax authority publishes — the timeline calls the result
  * an estimate.
  */
@@ -46,7 +47,7 @@ final class FlatTaxParts
 
     /**
      * Parts of the payments of the given months of a year, from the monthly amounts of the band in force in each month
-     * (the amount of a band can change in the course of a year, e.g. 1. 7. 2026).
+     * (the amount of a band can change in the course of a year).
      *
      * @param array<string,mixed> $constants constants of the year, with the normalized `pausal_monthly` schedule
      * @param list<int> $months 1-12
