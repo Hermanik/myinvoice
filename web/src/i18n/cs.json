@@ -5659,7 +5659,7 @@
       },
       "insurance_advance_social": {
         "title": "Záloha na sociální pojištění za {month_text}",
-        "what": "Zaplaťte zálohu ČSSZ do 20. dne následujícího měsíce. Platební údaje najdete v ePortálu ČSSZ. Aplikace platbu nesleduje – po zaplacení položku odškrtněte."
+        "what": "Zaplaťte zálohu ČSSZ nejpozději poslední den měsíce, za který se platí (rozhoduje připsání na účet). Platební údaje najdete v ePortálu ČSSZ. Aplikace platbu nesleduje – po zaplacení položku odškrtněte."
       },
       "insurance_advance_health": {
         "title": "Záloha na zdravotní pojištění za {month_text}",

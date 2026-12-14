@@ -5650,7 +5650,7 @@
       },
       "insurance_advance_social": {
         "title": "Social insurance advance for {month_text}",
-        "what": "Pay the advance to ČSSZ by the 20th of the following month. The payment details are in the ČSSZ ePortal. The application does not track the payment – tick it off once paid."
+        "what": "Pay the advance to ČSSZ by the last day of the month it is for (it has to be credited by then). The payment details are in the ČSSZ ePortal. The application does not track the payment – tick it off once paid."
       },
       "insurance_advance_health": {
         "title": "Health insurance advance for {month_text}",

@@ -243,11 +243,12 @@ final class ObligationTimelineTest extends TestCase
             self::assertSame('info', $items["ins_surcharge_$kind:2097"]['status']);
         }
 
-        // 2097 is a lost year: its advances were covered by the flat payments. 2098 is regular: January is paid in February.
+        // 2097 is a lost year: its advances were covered by the flat payments. 2098 is regular: the social advance for
+        // January is due in January, the health one in February.
         self::assertSame([], $this->keysStartingWith($items, ['ins_social:2097', 'ins_health:2097']));
         $social = $items['ins_social:2098-01'];
         $health = $items['ins_health:2098-01'];
-        self::assertSame('2098-02-20', $social['due_date'], 'the 20th of the following month');
+        self::assertSame('2098-01-31', $social['due_date'], 'the last day of the month it is for');
         self::assertSame('2098-02-08', $health['due_date'], 'the 8th of the following month (a Sunday: hint to pay earlier)');
         self::assertContains('non_working_day', array_column($health['notes'], 'code'));
         self::assertNotContains('non_working_day', array_column($social['notes'], 'code'));
@@ -262,8 +263,8 @@ final class ObligationTimelineTest extends TestCase
         self::assertContains('advance_changes', $codes);
         self::assertContains('advance_constants_fallback', $codes, '2098 has no constants of its own: the latest year is used and says so');
 
-        // Eleven advances of each kind are due within the range (January to November 2098).
-        self::assertCount(11, $this->keysStartingWith($items, ['ins_social:']));
+        // Within the 2098 range all twelve social advances are due, the health ones of January to November only.
+        self::assertCount(12, $this->keysStartingWith($items, ['ins_social:']));
         self::assertCount(11, $this->keysStartingWith($items, ['ins_health:']));
     }
 
@@ -391,12 +392,13 @@ final class ObligationTimelineTest extends TestCase
         $this->crossTwoMillion();
         $items = $this->items('2098-03-15', '2098-01-01', '2098-04-30');
 
-        // The registration (67 days past) and the January health advance (35 days past): nothing in the application
-        // shows whether they were done, so they are not claimed to be missed.
+        // The registration (67 days past) and the January advances (health 35, social 43 days past): nothing in the
+        // application shows whether they were done, so they are not claimed to be missed.
         self::assertSame('unverified', $items['vat_registration:2097']['status']);
         self::assertSame('unverified', $items['ins_health:2098-01']['status']);
-        // 23 days past is still a nudge.
-        self::assertSame('overdue', $items['ins_social:2098-01']['status']);
+        self::assertSame('unverified', $items['ins_social:2098-01']['status']);
+        // 15 days past is still a nudge.
+        self::assertSame('overdue', $items['ins_social:2098-02']['status']);
         // What the application can see stays overdue however old it is.
         self::assertSame('overdue', $items['invoicing:2098-01']['status']);
     }
