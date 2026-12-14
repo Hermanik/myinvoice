@@ -23,12 +23,12 @@ namespace MyInvoice\Service\Tax;
 final class TaxConstants
 {
     /**
-     * Konstanty pro daný rok; neznámý rok spadne na nejbližší předchozí známý
-     * (budoucí roky tak dostanou poslední ověřené hodnoty, ne natvrdo zadrátovaný
-     * rok), rok před začátkem tabulky na nejstarší známý.
+     * Constants for the given year; an unknown year falls back to the nearest earlier known one
+     * (so future years get the last verified values instead of a hard-wired
+     * year), a year before the start of the table falls back to the oldest known one.
      *
-     * `pausal_annual` se dopočítá z rozvrhu měsíčních záloh pro POŽADOVANÝ rok
-     * ({@see PausalSchedule}) — u fallbacku tím vyjde „poslední platná sazba × 12".
+     * `pausal_annual` is derived from the monthly advance schedule for the REQUESTED year
+     * ({@see PausalSchedule}) — for a fallback this yields "last valid rate × 12".
      * @return array<string, mixed>
      */
     public static function forYear(int $year): array
@@ -42,9 +42,9 @@ final class TaxConstants
     }
 
     /**
-     * Doplní odvozené klíče (dnes jen `pausal_annual` z `pausal_monthly`).
-     * Voláno i repository po sloučení s DB override, aby uložená roční částka
-     * nemohla přebít měsíční rozvrh.
+     * Fills in derived keys (currently only `pausal_annual` from `pausal_monthly`).
+     * Also called by the repository after merging the DB override, so a stored annual amount
+     * cannot override the monthly schedule.
      *
      * @param array<string, mixed> $constants
      * @return array<string, mixed>
@@ -53,14 +53,14 @@ final class TaxConstants
     {
         $segments = PausalSchedule::normalize($constants['pausal_monthly'] ?? []);
         if ($segments === []) {
-            // Legacy override bez rozvrhu: roční částku ber doslova, měsíční
-            // hodnoty jen dopočti pro zobrazení.
+            // Legacy override without a schedule: take the annual amount literally, derive the monthly
+            // values only for display.
             $constants['pausal_monthly'] = PausalSchedule::fromAnnual($year, $constants['pausal_annual'] ?? []);
             return $constants;
         }
-        // Rozvrh se ukotví k požadovanému roku: segmenty z jiného roku (fallback na
-        // poslední známý rok) se srazí na jedinou sazbu platnou k 1. 1. — pro budoucí
-        // rok platí poslední známá záloha celý rok, ne zopakovaný schod uprostřed roku.
+        // The schedule is anchored to the requested year: segments from another year (fallback to
+        // the last known year) are collapsed to the single rate valid on 1. 1. — for a future
+        // year the last known advance applies all year, not a repeated mid-year step.
         $anchored = [['from' => sprintf('%04d-01-01', $year)] + PausalSchedule::monthlyAt($year, 1, $segments)];
         foreach ($segments as $seg) {
             if (substr((string) $seg['from'], 0, 4) === (string) $year) {
@@ -82,51 +82,55 @@ final class TaxConstants
     private const TABLE = [
         2025 => [
             'year' => 2025,
-            // Paušální daň — měsíční záloha dle pásma; segment platí od `from`,
-            // dokud ho nevystřídá další. Roční částka (`pausal_annual`) je odvozená.
+            // Flat tax (paušální daň) — monthly advance by band; a segment applies from `from`
+            // until the next one takes over. The annual amount (`pausal_annual`) is derived.
             'pausal_monthly' => [
                 ['from' => '2025-01-01', 'band1' => 8716, 'band2' => 16745, 'band3' => 27139],
             ],
-            // Stropy pásem dle příjmu × výdajového paušálu (§7a ZDP).
-            // Klíč = sazba výdajového paušálu; hodnota = strop pro [band1, band2, band3].
-            // Pozn.: SummaryAction::FLAT_TAX_BANDS drží zjednodušenou (činnost-neutrální)
-            // variantu týchž stropů; sjednotit dashboard na tento zdroj je follow-up.
+            // Band ceilings by income × expense flat rate (§7a ZDP).
+            // Key = expense flat rate (výdajový paušál); value = ceiling for [band1, band2, band3].
+            // Note: SummaryAction::FLAT_TAX_BANDS holds a simplified (activity-neutral)
+            // variant of the same ceilings; unifying the dashboard on this source is a follow-up.
             'band_ceilings' => [
                 30 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
                 40 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
                 60 => ['band1' => 1500000, 'band2' => 2000000, 'band3' => 2000000],
                 80 => ['band1' => 2000000, 'band2' => 2000000, 'band3' => 2000000],
             ],
-            // Slevy a zvýhodnění
+            // Credits and allowances
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
-            'child_credits'   => [15204, 22320, 27840], // 1., 2., 3.+ dítě (3.+ se opakuje)
-            // Daň z příjmu
+            'child_credits'   => [15204, 22320, 27840], // 1st, 2nd, 3rd+ child (3rd+ repeats)
+            // Credits of Act 180/2026 Sb. that exist only from 2027 (see the 2027 entry).
+            'credit_student'       => 0,
+            'childcare_cap'        => 0,
+            'credit_sales_records' => 0,
+            // Income tax
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
-            'tax_high_threshold'  => 1676052, // 36× průměrné mzdy 2025 (46 557)
-            // Pojistné — sazby a vyměřovací základy (% ze zisku §7)
+            'tax_high_threshold'  => 1676052, // 36× average wage 2025 (46 557)
+            // Insurance — rates and assessment bases (% of profit §7)
             'social_rate'         => 0.292,
             'health_rate'         => 0.135,
-            'social_assessment_pct' => 0.55, // sociální: 55 % zisku
-            'health_assessment_pct' => 0.50, // zdravotní: 50 % zisku
+            'social_assessment_pct' => 0.55, // social: 55 % of profit
+            'health_assessment_pct' => 0.50, // health: 50 % of profit
             'social_min_base_main'      => 195540, // 35 % × 46 557 × 12
-            'social_min_base_secondary' => 61476,  // min. roční zákl. vedlejší činnost
-            // Rozhodná částka (daňový základ / zisk) pro povinnou účast na důchodovém
-            // pojištění u vedlejší SVČ — pod ní se sociální pojištění neplatí (ČSSZ).
+            'social_min_base_secondary' => 61476,  // min. annual base, secondary activity
+            // Decisive amount (tax base / profit) for mandatory pension insurance participation
+            // in secondary self-employment — below it social insurance is not paid (ČSSZ).
             'social_secondary_participation_threshold' => 111736, // 2025
             'health_min_base'           => 279342, // 50 % × 46 557 × 12
-            // Výdajové paušály — strop uplatnitelných výdajů dle sazby
+            // Expense flat rates — cap on deductible expenses by rate
             'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],
-            // Odpočty — stropy
+            // Deductions — ceilings
             'mortgage_cap' => 150000,
             'pension_cap'  => 48000,
-            // DPH — platí pro VŠECHNY plátce (nejen OSVČ)
+            // VAT — applies to ALL payers (not only OSVČ)
             'vat_limit_low'  => 2000000,
             'vat_limit_high' => 2536500,
-            'vat_rate_standard' => 21.0,  // základní sazba § 47 ZDPH
-            'vat_rate_reduced'  => 12.0,  // snížená sazba (od 2024 jednotná 12 %)
-            'kh_item_threshold' => 10000, // limit KH: nad → A.4/B.2 jednotlivě, do → A.5/B.3 sumace
+            'vat_rate_standard' => 21.0,  // standard rate § 47 ZDPH
+            'vat_rate_reduced'  => 12.0,  // reduced rate (single 12 % since 2024)
+            'kh_item_threshold' => 10000, // KH limit: above → A.4/B.2 itemised, up to → A.5/B.3 summed
         ],
         2026 => [
             'year' => 2026,
@@ -147,9 +151,12 @@ final class TaxConstants
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
             'child_credits'   => [15204, 22320, 27840],
+            'credit_student'       => 0,
+            'childcare_cap'        => 0,
+            'credit_sales_records' => 0,
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
-            'tax_high_threshold'  => 1762812, // 36× průměrné mzdy 2026 (48 967)
+            'tax_high_threshold'  => 1762812, // 36× average wage 2026 (48 967)
             'social_rate'         => 0.292,
             'health_rate'         => 0.135,
             'social_assessment_pct' => 0.55,
@@ -158,7 +165,7 @@ final class TaxConstants
             // year. The advances for January to June were still payable from 40 % (5 720 CZK a month, art. II point 1);
             // one yearly base cannot express that, so the minimum monthly advance reads 5 005 CZK for all of 2026.
             'social_min_base_main'      => 205668,
-            'social_min_base_secondary' => 64644,  // min. roční zákl. vedlejší činnost
+            'social_min_base_secondary' => 64644,  // min. annual base, secondary activity
             'social_secondary_participation_threshold' => 117521, // 2026 (ČSSZ)
             'health_min_base'           => 293802, // 50 % × 48 967 × 12
             'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],
@@ -188,11 +195,21 @@ final class TaxConstants
                 60 => ['band1' => 1500000, 'band2' => 2000000, 'band3' => 2000000],
                 80 => ['band1' => 2000000, 'band2' => 2000000, 'band3' => 2000000],
             ],
-            // § 35ba(1)(a), § 35bb(1) and § 35c(1) ZDP, unchanged. The credits Act 180/2026 Sb. adds for 2027
-            // (student, child care, sales records) are not modelled.
+            // § 35ba(1)(a), § 35bb(1) and § 35c(1) ZDP, unchanged.
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
             'child_credits'   => [15204, 22320, 27840],
+            // New credits of Act 180/2026 Sb. (part two, point 18; § 35ba(1)(f) to (h) ZDP), from the 2027 tax period.
+            // All three only reduce the tax down to zero and come before the child benefit (§ 35c).
+            // § 35bc: student up to 26 (full-time doctoral study up to 28), 1/12 for each month of study.
+            'credit_student'       => 4020,
+            // § 35bd: proven expenses for placing a dependent child in a preschool facility (kindergarten, children's group (dětská skupina) or a
+            // comparable licensed facility), per child at most the minimum wage: 24 900 CZK in 2027 (MPSV notice
+            // 171/2026 Sb.).
+            'childcare_cap'        => 24900,
+            // § 35be: 5 000 CZK, or the positive difference between 15 % of the § 7 partial tax base and the basic
+            // taxpayer credit when smaller; only in the first tax period with a recorded sale.
+            'credit_sales_records' => 5000,
             // § 16 ZDP.
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,

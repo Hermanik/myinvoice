@@ -9,9 +9,9 @@ use MyInvoice\Service\Vat\VatStatusSql;
 use PDO;
 
 /**
- * Daňové profily (tax_profiles) — per supplier × rok — a agregace příjmů
- * pro daňový optimalizátor. Příjem = zaplacené vystavené faktury přepočtené
- * na CZK (kasová metoda, stejně jako sledování limitu paušálu na dashboardu).
+ * Tax profiles (tax_profiles) — per supplier × year — and income aggregation
+ * for the tax optimizer. Income = paid issued invoices converted
+ * to CZK (cash basis, same as the flat tax limit tracking on the dashboard).
  */
 final class TaxProfileRepository
 {
@@ -22,7 +22,8 @@ final class TaxProfileRepository
     {
         $stmt = $this->db->pdo()->prepare(
             'SELECT id, supplier_id, year, activity_rate, use_actual_expenses, actual_expenses,
-                    flat_tax_band, is_secondary, spouse_credit, children_count, mortgage_interest,
+                    flat_tax_band, is_secondary, spouse_credit, children_count, student_months,
+                    childcare_expenses, sales_records_first_year, mortgage_interest,
                     pension_contrib, life_insurance, donations
                FROM tax_profiles WHERE supplier_id = ? AND year = ?'
         );
@@ -32,23 +33,26 @@ final class TaxProfileRepository
     }
 
     /**
-     * Vytvoří nebo aktualizuje profil (UNIQUE supplier_id+year).
+     * Creates or updates the profile (UNIQUE supplier_id+year).
      * @param array<string,mixed> $data
-     * @return array<string,mixed> uložený profil
+     * @return array<string,mixed> stored profile
      */
     public function upsert(int $supplierId, int $year, array $data): array
     {
-        $cols = ['activity_rate', 'flat_tax_band', 'is_secondary', 'spouse_credit',
-                 'children_count', 'mortgage_interest', 'pension_contrib', 'life_insurance', 'donations'];
+        $activityRate = (string) ($data['activity_rate'] ?? '60');
+        $band = (string) ($data['flat_tax_band'] ?? 'none');
+        $childrenCount = max(0, (int) ($data['children_count'] ?? 0));
+        // One amount per dependent child; entries beyond the children count are dropped.
+        $childcare = array_slice(self::childcareList($data['childcare_expenses'] ?? null), 0, $childrenCount);
 
         $this->db->pdo()->prepare(
             'INSERT INTO tax_profiles
                 (supplier_id, year, activity_rate, use_actual_expenses, actual_expenses, flat_tax_band,
-                 is_secondary, spouse_credit, children_count, mortgage_interest, pension_contrib,
-                 life_insurance, donations)
+                 is_secondary, spouse_credit, children_count, student_months, childcare_expenses,
+                 sales_records_first_year, mortgage_interest, pension_contrib, life_insurance, donations)
              VALUES (:sid, :year, :activity_rate, :use_actual_expenses, :actual_expenses, :flat_tax_band,
-                 :is_secondary, :spouse_credit, :children_count, :mortgage_interest, :pension_contrib,
-                 :life_insurance, :donations)
+                 :is_secondary, :spouse_credit, :children_count, :student_months, :childcare_expenses,
+                 :sales_records_first_year, :mortgage_interest, :pension_contrib, :life_insurance, :donations)
              ON DUPLICATE KEY UPDATE
                 activity_rate = VALUES(activity_rate),
                 use_actual_expenses = VALUES(use_actual_expenses),
@@ -57,6 +61,9 @@ final class TaxProfileRepository
                 is_secondary = VALUES(is_secondary),
                 spouse_credit = VALUES(spouse_credit),
                 children_count = VALUES(children_count),
+                student_months = VALUES(student_months),
+                childcare_expenses = VALUES(childcare_expenses),
+                sales_records_first_year = VALUES(sales_records_first_year),
                 mortgage_interest = VALUES(mortgage_interest),
                 pension_contrib = VALUES(pension_contrib),
                 life_insurance = VALUES(life_insurance),
@@ -64,13 +71,16 @@ final class TaxProfileRepository
         )->execute([
             ':sid' => $supplierId,
             ':year' => $year,
-            ':activity_rate' => in_array((string) ($data['activity_rate'] ?? '60'), ['30', '40', '60', '80'], true) ? (string) $data['activity_rate'] : '60',
+            ':activity_rate' => in_array($activityRate, ['30', '40', '60', '80'], true) ? $activityRate : '60',
             ':use_actual_expenses' => !empty($data['use_actual_expenses']) ? 1 : 0,
             ':actual_expenses' => max(0.0, (float) ($data['actual_expenses'] ?? 0)),
-            ':flat_tax_band' => in_array((string) ($data['flat_tax_band'] ?? 'none'), ['none', 'band1', 'band2', 'band3'], true) ? (string) $data['flat_tax_band'] : 'none',
+            ':flat_tax_band' => in_array($band, ['none', 'band1', 'band2', 'band3'], true) ? $band : 'none',
             ':is_secondary' => !empty($data['is_secondary']) ? 1 : 0,
             ':spouse_credit' => !empty($data['spouse_credit']) ? 1 : 0,
-            ':children_count' => max(0, (int) ($data['children_count'] ?? 0)),
+            ':children_count' => $childrenCount,
+            ':student_months' => max(0, min(12, (int) ($data['student_months'] ?? 0))),
+            ':childcare_expenses' => $childcare === [] ? null : json_encode($childcare),
+            ':sales_records_first_year' => !empty($data['sales_records_first_year']) ? 1 : 0,
             ':mortgage_interest' => max(0.0, (float) ($data['mortgage_interest'] ?? 0)),
             ':pension_contrib' => max(0.0, (float) ($data['pension_contrib'] ?? 0)),
             ':life_insurance' => max(0.0, (float) ($data['life_insurance'] ?? 0)),
@@ -81,7 +91,7 @@ final class TaxProfileRepository
     }
 
     /**
-     * Roční příjem (zaplacené faktury daného roku, přepočet na CZK).
+     * Annual income (paid invoices of the given year, converted to CZK).
      * A VAT payer's document counts without VAT, a non-payer's document with VAT (= the invoiced amount);
      * the status is judged PER DOCUMENT on its DUZP, so a year in which the status changed
      * adds up correctly.
@@ -127,10 +137,10 @@ final class TaxProfileRepository
     }
 
     /**
-     * Roční příjem označený „osvobozeno od daně z příjmů" (income_tax_exempt=1,
-     * zaplacené faktury daného roku). Slouží jen k transparentnímu zobrazení
-     * „z toho vyloučeno ze základu daně z příjmů" v daňovém optimalizátoru —
-     * do výpočtu daně/pojistného NEvstupuje (ten už osvobozené příjmy nezahrnuje).
+     * Annual income marked "exempt from income tax" (income_tax_exempt=1,
+     * paid invoices of the given year). Used only for transparent display of
+     * "of which excluded from the income tax base" in the tax optimizer —
+     * it does NOT enter the tax/insurance calculation (that already excludes exempt income).
      */
     public function annualExemptIncome(int $supplierId, int $year): float
     {
@@ -151,7 +161,7 @@ final class TaxProfileRepository
     }
 
     /**
-     * Měsíční příjmy roku [1..12] => CZK (pro projekci běžícího roku).
+     * Monthly income of the year [1..12] => CZK (for projecting the running year).
      * @return array<int,float>
      */
     public function monthlyIncome(int $supplierId, int $year): array
@@ -179,8 +189,8 @@ final class TaxProfileRepository
     }
 
     /**
-     * Příjem za konkrétní měsíc (zaplacené faktury, 'YYYY-MM', kasová metoda).
-     * Pro odhad "čistý příjem za minulý měsíc" v daňovém optimalizátoru.
+     * Income for a specific month (paid invoices, 'YYYY-MM', cash basis).
+     * For the "net income for last month" estimate in the tax optimizer.
      */
     public function monthIncome(int $supplierId, string $ym): float
     {
@@ -201,9 +211,9 @@ final class TaxProfileRepository
     }
 
     /**
-     * Náklady za konkrétní měsíc (zaplacené přijaté faktury, 'YYYY-MM', kasová metoda).
-     * Stejná konvence jako PurchaseSummaryAction::advanceCostExclude() — zaplacenou
-     * zálohu spárovanou s vyúčtovací fakturou nepočítej dvakrát.
+     * Costs for a specific month (paid received invoices, 'YYYY-MM', cash basis).
+     * Same convention as PurchaseSummaryAction::advanceCostExclude() — a paid
+     * advance matched with a settlement invoice must not be counted twice.
      */
     public function monthExpenses(int $supplierId, string $ym): float
     {
@@ -225,7 +235,7 @@ final class TaxProfileRepository
     }
 
     /**
-     * Roky, za které existují zaplacené faktury (pro přepínač roku).
+     * Years for which paid invoices exist (for the year switcher).
      * @return list<int>
      */
     public function incomeYears(int $supplierId): array
@@ -237,6 +247,22 @@ final class TaxProfileRepository
         );
         $stmt->execute([$supplierId]);
         return array_map(static fn ($r) => (int) $r['y'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Preschool placement expenses per child (§ 35bd ZDP) as a list of non-negative amounts, from a list or the
+     * stored JSON.
+     *
+     * @return list<float>
+     */
+    public static function childcareList(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+        return is_array($value)
+            ? array_map(static fn ($v): float => max(0.0, round((float) $v, 2)), array_values($value))
+            : [];
     }
 
     /** @param array<string,mixed> $r @return array<string,mixed> */
@@ -251,6 +277,9 @@ final class TaxProfileRepository
         $r['is_secondary'] = (bool) $r['is_secondary'];
         $r['spouse_credit'] = (bool) $r['spouse_credit'];
         $r['children_count'] = (int) $r['children_count'];
+        $r['student_months'] = (int) $r['student_months'];
+        $r['childcare_expenses'] = self::childcareList($r['childcare_expenses']);
+        $r['sales_records_first_year'] = (bool) $r['sales_records_first_year'];
         $r['mortgage_interest'] = (float) $r['mortgage_interest'];
         $r['pension_contrib'] = (float) $r['pension_contrib'];
         $r['life_insurance'] = (float) $r['life_insurance'];

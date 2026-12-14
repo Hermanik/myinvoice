@@ -10,6 +10,12 @@ export interface TaxProfile {
   is_secondary: boolean
   spouse_credit: boolean
   children_count: number
+  /** Months at whose start the taxpayer was a student (§ 35bc ZDP, from 2027). */
+  student_months: number
+  /** Preschool placement expenses per dependent child, in the order of `children_count` (§ 35bd ZDP, from 2027). */
+  childcare_expenses: number[]
+  /** First tax period with a recorded sale (§ 35be ZDP, from 2027). */
+  sales_records_first_year: boolean
   mortgage_interest: number
   pension_contrib: number
   life_insurance: number
@@ -18,9 +24,9 @@ export interface TaxProfile {
 }
 
 /**
- * Měsíční záloha paušální daně platná od `from` do dalšího segmentu. Sazba se může
- * změnit uprostřed roku (2026: 1. pásmo 9 984 → 9 162 Kč od 1. 7.), roční částka
- * v `pausal_annual` je z tohoto rozvrhu odvozená (backend `PausalSchedule`).
+ * Monthly flat tax advance (paušální daň) valid from `from` until the next segment. The rate may
+ * change mid-year (2026: band 1 9 984 → 9 162 CZK from 1. 7.), the annual amount
+ * in `pausal_annual` is derived from this schedule (backend `PausalSchedule`).
  */
 export interface PausalSegment {
   from: string
@@ -29,16 +35,20 @@ export interface PausalSegment {
   band3: number
 }
 
-/** Roční konstanty (tvar TaxConstants::forYear z backendu). Volné typování — engine je čte dynamicky. */
+/** Annual constants (shape of TaxConstants::forYear from the backend). Loosely typed — the engine reads them dynamically. */
 export interface TaxConstantsData {
   year: number
   pausal_monthly: PausalSegment[]
-  /** Odvozené (součet 12 měsíčních záloh roku) — read-only, neukládá se. */
+  /** Derived (sum of the year's 12 monthly advances) — read-only, not stored. */
   pausal_annual: Record<string, number>
   band_ceilings: Record<string, Record<string, number>>
   credit_taxpayer: number
   credit_spouse: number
   child_credits: number[]
+  /** Credits of Act 180/2026 Sb., 0 before 2027: student per year, preschool cap per child, sales records. */
+  credit_student: number
+  childcare_cap: number
+  credit_sales_records: number
   tax_rate_low: number
   tax_rate_high: number
   tax_high_threshold: number
@@ -48,7 +58,7 @@ export interface TaxConstantsData {
   health_assessment_pct: number
   social_min_base_main: number
   social_min_base_secondary: number
-  /** Rozhodná částka (zisk) pro povinnou účast na důch. pojištění u vedlejší SVČ */
+  /** Decisive amount (profit) for mandatory pension insurance participation in secondary SVČ */
   social_secondary_participation_threshold: number
   health_min_base: number
   expense_caps: Record<string, number>
@@ -56,13 +66,13 @@ export interface TaxConstantsData {
   pension_cap: number
   vat_limit_low: number
   vat_limit_high: number
-  /** DPH — platí pro všechny plátce (nejen OSVČ) */
+  /** VAT — applies to all payers (not only OSVČ) */
   vat_rate_standard: number
   vat_rate_reduced: number
   kh_item_threshold: number
 }
 
-/** Pravděpodobný čistý příjem za minulý kalendářní měsíc (odhad, viz TaxOptimizer::estimateMonthly). */
+/** Probable net income for the last calendar month (estimate, see TaxOptimizer::estimateMonthly). */
 export interface LastMonthEstimate {
   ym: string
   revenue: number
@@ -85,7 +95,7 @@ export interface TaxAnalysis {
   income?: number
   ytd_income?: number
   months_elapsed?: number
-  /** YoY: příjem + konstanty předchozího roku (jen v retrospektivě, pokud loni byl příjem). */
+  /** YoY: income + constants of the previous year (only in the retrospective, if there was income last year). */
   prev?: { year: number; income: number; constants: TaxConstantsData } | null
   last_month: LastMonthEstimate
 }

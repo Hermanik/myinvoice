@@ -9,25 +9,25 @@ use MyInvoice\Service\Tax\PausalSchedule;
 use MyInvoice\Service\Tax\TaxConstants;
 
 /**
- * Roční daňové konstanty: DB override (tabulka `tax_constants`, migrace 0079)
- * s fallbackem na ověřené defaulty v {@see TaxConstants}.
+ * Annual tax constants: DB override (table `tax_constants`, migration 0079)
+ * with a fallback to the verified defaults in {@see TaxConstants}.
  *
- * Záměr: kód drží jediný ověřený zdroj (TaxConstants), admin může přes číselník
- * roční hodnoty přepsat bez nového release. Override = jeden řádek JSON na rok.
+ * Intent: the code holds a single verified source (TaxConstants), while an admin can override
+ * annual values via the codebook without a new release. Override = one JSON row per year.
  */
 final class TaxConstantsRepository
 {
     public function __construct(private readonly Connection $db) {}
 
     /**
-     * Efektivní konstanty pro rok: DB override má přednost per klíč, chybějící
-     * klíče doplní default z kódu (override uložený starší verzí aplikace nezná
-     * později přidané konstanty — bez merge by je "ztratil").
+     * Effective constants for a year: the DB override takes precedence per key, missing
+     * keys are filled in from the code default (an override stored by an older app version does not know
+     * constants added later — without the merge it would "lose" them).
      *
-     * Rok neznámý kódu ani DB (typicky nový rok před release/zkopírováním
-     * číselníku) spadne na nejbližší předchozí známý rok VČETNĚ jeho DB
-     * override — admin úprava aktuálního roku se tak propíše i do dalšího
-     * roku, dokud nedostane vlastní řádek.
+     * A year unknown to both code and DB (typically a new year before release/copying of the
+     * codebook) falls back to the nearest earlier known year INCLUDING its DB
+     * override — an admin edit of the current year thus carries over to the next
+     * year until it gets its own row.
      * @return array<string,mixed>
      */
     public function forYear(int $year): array
@@ -46,12 +46,12 @@ final class TaxConstantsRepository
     }
 
     /**
-     * Sloučení defaultu s override + přepočet odvozených klíčů.
+     * Merge of the default with the override + recomputation of derived keys.
      *
-     * `pausal_annual` je odvozená hodnota z `pausal_monthly`, takže se po merge
-     * VŽDY přepočítá — jinak by ji uložený (a po legislativní změně zastaralý)
-     * override tiše přebil. Override, který zná jen roční částky (uložený starší
-     * verzí aplikace), si svoji roční hodnotu ponechá; rozvrh se k ní jen dopočítá.
+     * `pausal_annual` is derived from `pausal_monthly`, so it is ALWAYS
+     * recomputed after the merge — otherwise a stored copy (stale after a legislative change)
+     * would silently override it. An override that knows only annual amounts (stored by an older
+     * app version) keeps its annual value; the schedule is only derived alongside it.
      *
      * @param array<string,mixed> $default
      * @param array<string,mixed> $override
@@ -67,37 +67,46 @@ final class TaxConstantsRepository
     }
 
     /**
-     * Nejbližší předchozí rok známý kódu nebo DB; před začátkem historie
-     * nejstarší známý (zrcadlí fallback {@see TaxConstants::forYear()}).
+     * Nearest earlier year known to code or DB; before the start of the history,
+     * the oldest known (mirrors the fallback of {@see TaxConstants::forYear()}).
      */
     private function nearestKnownYear(int $year): int
+    {
+        $known = $this->knownYears();
+        $below = array_filter($known, static fn (int $y): bool => $y < $year);
+        return $below !== [] ? max($below) : min($known);
+    }
+
+    /**
+     * Years with their own constants: the defaults in the code and the years with a DB override.
+     * @return list<int>
+     */
+    public function knownYears(): array
     {
         $dbYears = array_map(
             'intval',
             $this->db->pdo()->query('SELECT year FROM tax_constants')->fetchAll(\PDO::FETCH_COLUMN)
         );
-        $known = array_unique([...TaxConstants::availableYears(), ...$dbYears]);
-        $below = array_filter($known, static fn (int $y): bool => $y < $year);
-        return $below !== [] ? max($below) : min($known);
+        return array_values(array_unique([...TaxConstants::availableYears(), ...$dbYears]));
     }
 
-    /** Limit KH pro rozdělení A.4/A.5 a B.2/B.3 (nad → jednotlivě, do → sumace). */
+    /** KH limit for the A.4/A.5 and B.2/B.3 split (above → itemised, up to → summed). */
     public function khItemThreshold(int $year): float
     {
         return (float) $this->forYear($year)['kh_item_threshold'];
     }
 
-    /** Základní sazba DPH (§ 47 ZDPH) pro rok — např. pro samovyměření RC. */
+    /** Standard VAT rate (§ 47 ZDPH) for the year — e.g. for RC self-assessment. */
     public function vatRateStandard(int $year): float
     {
         return (float) $this->forYear($year)['vat_rate_standard'];
     }
 
     /**
-     * Práh pro bucket "základní vs snížená sazba" (EPO formuláře mají právě dva
-     * sloupce zakl_dane1/zakl_dane2) = střed mezi sazbami daného roku. Pro 21/12 %
-     * je to 16,5 — řadí korektně i historickou sníženou 15 % (< 16,5 → snížená),
-     * a na rozdíl od dřívějšího natvrdo 20,5 přežije změnu základní sazby.
+     * Threshold for the "standard vs reduced rate" bucket (EPO forms have exactly two
+     * columns zakl_dane1/zakl_dane2) = midpoint between the year's rates. For 21/12 %
+     * it is 16.5 — correctly classifies the historical reduced 15 % (< 16.5 → reduced),
+     * and unlike the earlier hard-coded 20.5 it survives a change of the standard rate.
      */
     public function vatBucketThreshold(int $year): float
     {
@@ -106,7 +115,7 @@ final class TaxConstantsRepository
     }
 
     /**
-     * DB override pro rok, nebo null když není.
+     * DB override for the year, or null if none.
      * @return array<string,mixed>|null
      */
     public function override(int $year): ?array
@@ -122,17 +131,13 @@ final class TaxConstantsRepository
     }
 
     /**
-     * Seznam roků pro editor: sjednocení defaultních roků a roků s DB override,
-     * každý s efektivními daty a příznakem, zda jde o override.
+     * List of years for the editor: union of default years and years with a DB override,
+     * each with effective data and a flag whether it is an override.
      * @return list<array{year:int,is_override:bool,data:array<string,mixed>}>
      */
     public function listEffective(): array
     {
-        $dbYears = array_map(
-            'intval',
-            $this->db->pdo()->query('SELECT year FROM tax_constants')->fetchAll(\PDO::FETCH_COLUMN)
-        );
-        $all = array_values(array_unique([...TaxConstants::availableYears(), ...$dbYears]));
+        $all = $this->knownYears();
         rsort($all);
 
         $out = [];
@@ -141,8 +146,8 @@ final class TaxConstantsRepository
             $out[] = [
                 'year'        => $year,
                 'is_override' => $override !== null,
-                // Merge jako forYear() — starý override nesmí v editoru "ztratit"
-                // později přidané konstanty.
+                // Merge like forYear() — an old override must not "lose" in the editor
+                // constants added later.
                 'data'        => $override !== null
                     ? $this->merge(TaxConstants::forYear($year), $override, $year)
                     : TaxConstants::forYear($year),
@@ -152,15 +157,15 @@ final class TaxConstantsRepository
     }
 
     /**
-     * Uloží/přepíše override pro rok.
+     * Stores/overwrites the override for the year.
      *
-     * Je-li přítomný rozvrh měsíčních záloh, roční částka se NEUKLÁDÁ — je
-     * odvozená a uložená kopie by se po další změně sazby rozešla s realitou.
+     * If a monthly advance schedule is present, the annual amount is NOT STORED — it is
+     * derived, and a stored copy would drift from reality after the next rate change.
      * @param array<string,mixed> $data
      */
     public function upsert(int $year, array $data): void
     {
-        $data['year'] = $year; // konzistence s klíčem
+        $data['year'] = $year; // consistent with the key
         if (isset($data['pausal_monthly'])) {
             $data['pausal_monthly'] = PausalSchedule::normalize($data['pausal_monthly']);
             unset($data['pausal_annual']);
@@ -172,7 +177,7 @@ final class TaxConstantsRepository
         )->execute([$year, $json]);
     }
 
-    /** Smaže override (reset na default). Vrací true, pokud řádek existoval. */
+    /** Deletes the override (reset to default). Returns true if the row existed. */
     public function reset(int $year): bool
     {
         $stmt = $this->db->pdo()->prepare('DELETE FROM tax_constants WHERE year = ?');

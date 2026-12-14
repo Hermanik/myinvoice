@@ -1,0 +1,27 @@
+{% extends '_layout.txt.twig' %}
+
+{% block content %}
+KOLIK ODLOŽIT Z PLATBY
+======================
+{% if is_test %}
+Zkušební e-mail, nic se nezaznamenalo.
+{% endif %}
+
+Přišla platba {{ amount }}{% if original %} ({{ original }}){% endif %} za {{ document }} {{ varsymbol|raw }}{% if client %} ({{ client|raw }}){% endif %}, {{ paid_on }}, {{ source }}.
+
+Do obálek:
+  DPH:   {{ vat }}{% if not has_vat %} (faktura je bez DPH){% else %} (DPH z faktury){% endif %}
+
+  Daně:  {{ tax }}{% if tax_exempt %} (příjem osvobozený od daně z příjmů){% elseif tax_parts|length > 0 %} ({{ tax_parts|join(' + ') }}){% endif %}
+
+  Zbývá: {{ rest }}
+
+Příjmy roku {{ year }} před platbou {{ income_before }}, po ní {{ income_after }}. Do {{ threshold }} se odkládá {{ rate_low }} ze základu bez DPH, nad hranicí {{ rate_high }}{% if over_threshold %} (hranice je překročená){% endif %}.
+{% if invoice_link %}
+
+Faktura: {{ invoice_link|raw }}
+{% endif %}
+{% if settings_link %}
+Sazby a příjemce změníte v Nastavení, sekce „Kolik odložit z platby“: {{ settings_link|raw }}
+{% endif %}
+{% endblock %}

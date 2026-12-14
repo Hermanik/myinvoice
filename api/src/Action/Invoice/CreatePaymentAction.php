@@ -12,17 +12,18 @@ use MyInvoice\Service\ActivityLogger;
 use MyInvoice\Service\Invoice\InvoicePaymentService;
 use MyInvoice\Service\IpMatcher;
 use MyInvoice\Service\Mail\PaymentThanksMailer;
+use MyInvoice\Service\Tax\Envelope\EnvelopeNoticeService;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * POST /api/invoices/{id}/payments — zaeviduje (částečnou) úhradu (#89).
+ * POST /api/invoices/{id}/payments — records a (partial) payment (#89).
  *
- * Body: amount (povinné, v měně faktury), paid_on (default dnes), variable_symbol,
- * bank_reference, note, send_payment_thanks (jen pokud platba doklad doplatí).
+ * Body: amount (required, in the invoice currency), paid_on (default today), variable_symbol,
+ * bank_reference, note, send_payment_thanks (only if the payment settles the document).
  *
- * Pokud suma plateb pokryje částku k úhradě (tolerance 0,05), faktura se označí
- * jako zaplacená (paid_at = datum poslední platby) — stejné chování jako mark-paid.
+ * If the sum of payments covers the amount to pay (tolerance 0.05), the invoice is marked
+ * as paid (paid_at = date of the last payment) — same behaviour as mark-paid.
  */
 final class CreatePaymentAction
 {
@@ -32,6 +33,7 @@ final class CreatePaymentAction
         private readonly ActivityLogger $logger,
         private readonly IpMatcher $ipMatcher,
         private readonly PaymentThanksMailer $paymentThanks,
+        private readonly EnvelopeNoticeService $envelopeNotice,
     ) {}
 
     public function __invoke(Request $request, Response $response, array $args): Response
@@ -63,6 +65,8 @@ final class CreatePaymentAction
             return Json::error($response, 'invalid_payment', $e->getMessage(), 409);
         }
 
+        $this->envelopeNotice->notifyPayment($result['payment_id']);
+
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());
         $this->logger->log('invoice.payment_added', $user['id'] ?? null, 'invoice', $id, [
             'payment_id' => $result['payment_id'],
@@ -71,7 +75,7 @@ final class CreatePaymentAction
             'remaining'  => $result['remaining'],
         ], $ip, $request->getHeaderLine('User-Agent'));
 
-        // Děkovný e-mail dává smysl až po doplacení — u částečné úhrady se neposílá.
+        // The thank-you e-mail only makes sense once fully paid — it is not sent for a partial payment.
         $thanks = null;
         if ($result['became_paid'] && !empty($body['send_payment_thanks'])) {
             $thanks = $this->paymentThanks->sendForInvoice(

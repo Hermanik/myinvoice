@@ -15,10 +15,10 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * Daňový optimalizátor — REST endpointy.
- *  GET /api/tax/analysis?year=YYYY  → příjmy + srovnání režimů (retrospektiva)
- *                                     nebo projekce + limity (běžící rok)
- *  PUT /api/tax/profile             → uloží daňový profil pro rok
+ * Tax optimizer — REST endpoints.
+ *  GET /api/tax/analysis?year=YYYY  → income + regime comparison (retrospective)
+ *                                     or projection + limits (running year)
+ *  PUT /api/tax/profile             → saves the tax profile for the year
  */
 final class TaxAction
 {
@@ -60,27 +60,27 @@ final class TaxAction
             'supplier_band'   => $flags['flat_tax_band'],
             'constants'       => $c,
             'available_years' => $this->availableYears($sid, $currentYear),
-            // Příjmy označené „osvobozeno od daně z příjmů" (§4 / přefakturace) — do
-            // výpočtu daně ani pojistného NEvstupují (jsou už vyloučené v annualIncome);
-            // tady jen pro transparentní zobrazení „z toho vyloučeno" v UI.
+            // Income marked "exempt from income tax" (§4 / re-invoicing) — does NOT
+            // enter the tax or insurance calculation (already excluded in annualIncome);
+            // here only for transparent display of "of which excluded" in the UI.
             'exempt_income'   => $this->profiles->annualExemptIncome($sid, $year),
             'last_month'      => $this->lastMonthEstimate($sid, $flags),
         ];
 
         if ($year < $currentYear) {
-            // Uzavřený rok → retrospektiva (srovnání režimů na skutečném příjmu)
+            // Closed year → retrospective (regime comparison on actual income)
             $income = $this->profiles->annualIncome($sid, $year);
             $payload['mode']    = 'retrospective';
             $payload['income']  = $income;
             $payload['compare'] = $this->optimizer->compare($engineProfile, $income, $c);
-            // YoY: příjem + konstanty předchozího roku (frontend dopočítá meziroční srovnání).
+            // YoY: previous year's income + constants (the frontend derives the year-over-year comparison).
             $prevYear   = $year - 1;
             $prevIncome = $this->profiles->annualIncome($sid, $prevYear);
             $payload['prev'] = $prevIncome > 0
                 ? ['year' => $prevYear, 'income' => $prevIncome, 'constants' => $this->constants->forYear($prevYear)]
                 : null;
         } else {
-            // Běžící rok → projekce a sledování limitů
+            // Running year → projection and limit tracking
             $monthly = $this->profiles->monthlyIncome($sid, $year);
             [$ytd, $months] = $this->ytd($monthly, $year, $currentYear, (int) date('n'));
             $payload['mode']           = 'forecast';
@@ -128,8 +128,8 @@ final class TaxAction
     }
 
     /**
-     * Profil pro frontend (form) i engine. Default z supplieru, pokud řádek neexistuje.
-     * Engine si bere tentýž tvar + `is_vat_payer` (viz analysis()).
+     * Profile for the frontend (form) and the engine. Defaults from the supplier if no row exists.
+     * The engine takes the same shape + `is_vat_payer` (see analysis()).
      * @param array<string,mixed>|null $row
      * @param array{is_vat_payer: bool, flat_tax_band: string} $flags
      * @return array<string,mixed>
@@ -144,6 +144,9 @@ final class TaxAction
             'is_secondary'      => (bool) ($row['is_secondary'] ?? false),
             'spouse_credit'     => (bool) ($row['spouse_credit'] ?? false),
             'children_count'    => (int) ($row['children_count'] ?? 0),
+            'student_months'    => (int) ($row['student_months'] ?? 0),
+            'childcare_expenses' => $row['childcare_expenses'] ?? [],
+            'sales_records_first_year' => (bool) ($row['sales_records_first_year'] ?? false),
             'mortgage_interest' => (float) ($row['mortgage_interest'] ?? 0),
             'pension_contrib'   => (float) ($row['pension_contrib'] ?? 0),
             'life_insurance'    => (float) ($row['life_insurance'] ?? 0),
@@ -153,7 +156,7 @@ final class TaxAction
     }
 
     /**
-     * YTD příjem a počet uplynulých celých měsíců (pro projekci).
+     * YTD income and the number of elapsed whole months (for the projection).
      * @param array<int,float> $monthly
      * @return array{0: float, 1: int}
      */
@@ -164,7 +167,7 @@ final class TaxAction
         for ($m = 1; $m <= $elapsed; $m++) {
             $ytd += $monthly[$m] ?? 0.0;
         }
-        // Fallback: na začátku roku / řídká data → vezmi vše a počet měsíců s daty.
+        // Fallback: early in the year / sparse data → take everything and the number of months with data.
         if ($ytd <= 0) {
             $ytd = array_sum($monthly);
             $withData = count(array_filter($monthly, static fn ($v) => $v > 0));
@@ -174,8 +177,8 @@ final class TaxAction
     }
 
     /**
-     * Pravděpodobný čistý příjem za minulý kalendářní měsíc — vždy nezávisle na
-     * zvoleném roce v přepínači (viz {@see TaxOptimizer::estimateMonthly()}).
+     * Probable net income for the last calendar month — always independent of
+     * the year selected in the switcher (see {@see TaxOptimizer::estimateMonthly()}).
      * @param array{is_vat_payer: bool, flat_tax_band: string} $flags
      * @return array<string,mixed>
      */
@@ -198,13 +201,19 @@ final class TaxAction
     }
 
     /**
-     * Roky pro přepínač: roky s fakturami sjednocené s aktuálním a minulým rokem.
+     * Years for the switcher: the years with paid invoices, the current and the previous year, and the next year once
+     * its constants are known (in the code or as an override), so its profile and credits can be planned ahead.
      * @return list<int>
      */
     private function availableYears(int $sid, int $currentYear): array
     {
         $years = $this->profiles->incomeYears($sid);
-        foreach ([$currentYear, $currentYear - 1] as $y) {
+        $next = $currentYear + 1;
+        $extra = [$currentYear, $currentYear - 1];
+        if (in_array($next, $this->constants->knownYears(), true)) {
+            $extra[] = $next;
+        }
+        foreach ($extra as $y) {
             if (!in_array($y, $years, true)) {
                 $years[] = $y;
             }

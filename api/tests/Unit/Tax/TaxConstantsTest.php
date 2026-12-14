@@ -57,6 +57,19 @@ final class TaxConstantsTest extends TestCase
         self::assertSame(68196, $c['social_min_base_secondary']); // 12 × 5 683
         self::assertSame(123991, $c['social_secondary_participation_threshold']);
         self::assertSame(309978, $c['health_min_base']);         // 50 % × 51 663 × 12
+        // Act 180/2026 Sb.: § 35bc, § 35bd (the 2027 minimum wage, sdělení MPSV 171/2026 Sb.), § 35be.
+        self::assertSame(4020, $c['credit_student']);
+        self::assertSame(24900, $c['childcare_cap']);
+        self::assertSame(5000, $c['credit_sales_records']);
+    }
+
+    /** The credits of Act 180/2026 Sb. do not exist before the 2027 tax period. */
+    public function testCredits2027AreZeroBefore(): void
+    {
+        foreach ([2025, 2026] as $year) {
+            $c = TaxConstants::forYear($year);
+            self::assertSame([0, 0, 0], [$c['credit_student'], $c['childcare_cap'], $c['credit_sales_records']], (string) $year);
+        }
     }
 
     public function testAvailableYearsAndFallback(): void

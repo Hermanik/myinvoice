@@ -75,6 +75,7 @@ final class BankStatementAction
         private readonly \MyInvoice\Service\Invoice\PaymentTaxDocumentCreator $taxDocCreator,
         private readonly \MyInvoice\Service\Bank\Pdf\BankStatementPdfParserRegistry $pdfParsers,
         private readonly \MyInvoice\Service\Tax\VatPaymentService $vatPayments,
+        private readonly \MyInvoice\Service\Tax\Envelope\EnvelopeNoticeService $envelopeNotice,
     ) {}
 
     public function scan(Request $request, Response $response): Response
@@ -2062,6 +2063,7 @@ final class BankStatementAction
             $taxDocId = null;
             $markedPaid = false;
             $partialPayment = false;
+            $recorded = null;
             if (in_array($invoice['status'], ['issued', 'sent', 'reminded'], true)) {
                 $remaining = round((float) ($invoice['amount_to_pay'] ?? 0) - (float) ($invoice['paid_total'] ?? 0), 2);
                 $txAmount = (float) ($txRow['amount'] ?? 0);
@@ -2131,6 +2133,9 @@ final class BankStatementAction
         } catch (\Throwable $e) {
             $pdo->rollBack();
             return Json::error($response, 'match_failed', 'Manuální párování selhalo: ' . $e->getMessage(), 500);
+        }
+        if ($recorded !== null) {
+            $this->envelopeNotice->notifyPayment((int) $recorded['payment_id']);
         }
 
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());
@@ -2386,6 +2391,7 @@ final class BankStatementAction
 
         $finalDraftIds = [];
         $paidInvoiceIds = [];
+        $recordedPaymentIds = [];
         $pdo->beginTransaction();
         try {
             // Anti-TOCTOU (race → přeplacení): zamkni faktury a přepočti zbytky POD ZÁMKEM.
@@ -2459,6 +2465,7 @@ final class BankStatementAction
                     'bank_reference'      => isset($txRow['bank_ref']) ? (string) $txRow['bank_ref'] : null,
                     'created_by'          => $userId,
                 ]);
+                $recordedPaymentIds[] = (int) $recorded['payment_id'];
                 if ($recorded['became_paid']) {
                     $paidInvoiceIds[] = $iid;
                     if ((string) ($byId[$iid]['invoice_type'] ?? '') === 'proforma') {
@@ -2484,6 +2491,9 @@ final class BankStatementAction
                 $pdo->rollBack();
             }
             return Json::error($response, 'match_failed', 'Sloučené párování selhalo: ' . $e->getMessage(), 500);
+        }
+        foreach ($recordedPaymentIds as $paymentId) {
+            $this->envelopeNotice->notifyPayment($paymentId);
         }
 
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());

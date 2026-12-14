@@ -6008,6 +6008,64 @@ paths:
         '409': { description: 'Chybí migrace 9016 (`migration_required`)' }
         '502': { description: 'E-mail se nepodařilo odeslat (`mail_failed`)' }
 
+  /api/v1/settings/envelope-notice:
+    parameters:
+      - $ref: '#/components/parameters/SupplierIdHeader'
+    get:
+      tags: [Settings]
+      summary: E-mail „kolik odložit z platby“ – nastavení dodavatele
+      description: |
+        Jen `admin`. Po každé zaevidované příchozí platbě vystavené faktury nebo zálohy (párování s bankou, ruční
+        platba, označení zaplaceno) dostane příjemce e-mail s částkou do obálky DPH (DPH dokladu v poměru k platbě)
+        a do obálky Daně (`tax_rate_low` % ze základu bez DPH, nad hranicí příjmů roku `income_threshold`
+        `tax_rate_high` %). Klientovi se nic neposílá, každá platba se ohlásí jednou.
+      responses:
+        '200':
+          description: Nastavení (bez uloženého vypnuto, 15 %, 38 %, 2 000 000 Kč)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeNoticeSettings' }
+        '403': { description: Jen admin }
+    put:
+      tags: [Settings]
+      summary: Změní nastavení e-mailu „kolik odložit z platby“
+      description: 'Chybějící pole zůstanou beze změny. Zapnout jde jen s adresou příjemce.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvelopeNoticeSettings' }
+      responses:
+        '200':
+          description: Uloženo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeNoticeSettings' }
+        '403': { description: Jen admin }
+        '409': { description: 'Chybí migrace 9018 (`migration_required`)' }
+        '422': { description: 'Chyba validace (`validation_failed`)' }
+
+  /api/v1/settings/envelope-notice/test:
+    parameters:
+      - $ref: '#/components/parameters/SupplierIdHeader'
+    post:
+      tags: [Settings]
+      summary: Pošle zkušební e-mail „kolik odložit“
+      description: 'E-mail poslední platby dodavatele (bez plateb ukázkový) na uloženého příjemce, s předmětem „[Zkouška]“, nic se nezaznamená.'
+      responses:
+        '200':
+          description: Odesláno
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  to: { type: string, format: email }
+                  subject: { type: string }
+        '403': { description: Jen admin }
+        '409': { description: 'Chybí migrace 9018 (`migration_required`) nebo příjemce (`no_recipient`)' }
+        '502': { description: 'E-mail se nepodařilo odeslat (`mail_failed`)' }
+
   # ── Klienti / vyhledávání — doplňující endpointy ─────────────────────────
   /api/v1/clients/{id}/vat-status:
     parameters:
@@ -8039,6 +8097,15 @@ components:
         valid_from: { type: string, format: date }
         valid_to: { type: string, format: date, nullable: true }
         note: { type: string, maxLength: 255, nullable: true }
+    EnvelopeNoticeSettings:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        recipient: { type: string, format: email, description: 'Jediná adresa, kam e-mail jde' }
+        tax_rate_low: { type: number, minimum: 0, maximum: 100, description: '% ze základu platby bez DPH do hranice' }
+        tax_rate_high: { type: number, minimum: 0, maximum: 100, description: '% ze základu platby bez DPH nad hranicí' }
+        income_threshold: { type: number, minimum: 0, description: 'Příjmy roku úhrady (Kč), od kterých platí vyšší sazba' }
+        available: { type: boolean, readOnly: true, description: 'False před migrací 9018' }
     TimelineReminders:
       type: object
       properties:
@@ -8141,6 +8208,9 @@ components:
       properties:
         credit_taxpayer: { type: number, description: Sleva na poplatníka (Kč/rok) }
         credit_spouse: { type: number, description: Sleva na manžela/ku }
+        credit_student: { type: number, description: 'Student credit per year (§ 35bc ZDP); 0 before 2027' }
+        childcare_cap: { type: number, description: 'Preschool placement credit cap per child = minimum wage (§ 35bd ZDP); 0 before 2027' }
+        credit_sales_records: { type: number, description: 'Sales records credit (§ 35be ZDP); 0 before 2027' }
         tax_rate_low: { type: number, description: Nižší sazba daně z příjmu (%) }
         tax_rate_high: { type: number, description: Vyšší sazba daně z příjmu (%) }
         tax_high_threshold: { type: number, description: Práh pro vyšší sazbu }
@@ -8203,6 +8273,12 @@ components:
         is_secondary: { type: boolean, description: Vedlejší činnost }
         spouse_credit: { type: boolean }
         children_count: { type: integer }
+        student_months: { type: integer, minimum: 0, maximum: 12, description: 'Months at whose start the taxpayer was a student (§ 35bc ZDP, from 2027)' }
+        childcare_expenses:
+          type: array
+          description: Preschool placement fees per dependent child, in the order of children_count (§ 35bd ZDP, from 2027); entries beyond children_count are dropped
+          items: { type: number, minimum: 0 }
+        sales_records_first_year: { type: boolean, description: 'First tax period with a recorded sale (§ 35be ZDP, from 2027)' }
         mortgage_interest: { type: number }
         pension_contrib: { type: number }
         life_insurance: { type: number }

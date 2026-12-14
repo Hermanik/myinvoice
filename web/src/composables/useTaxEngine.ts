@@ -1,8 +1,8 @@
 /**
- * TS port výpočetního jádra (zrcadlo api/src/Service/Tax/TaxOptimizer.php).
- * Slouží k okamžitému přepočtu při změně profilu na stránce — konstanty roku
- * (`c`) chodí z backendu (TaxConstants), takže existuje jediný zdroj čísel.
- * Autoritativní výpočet zůstává na backendu (PHP), tohle je pro svižné UI.
+ * TS port of the calculation core (mirror of api/src/Service/Tax/TaxOptimizer.php).
+ * Used for instant recalculation when the profile changes on the page — the year constants
+ * (`c`) come from the backend (TaxConstants), so there is a single source of numbers.
+ * The authoritative calculation stays on the backend (PHP), this is for a responsive UI.
  */
 import type { PausalSegment, TaxConstantsData, TaxProfile } from '@/api/tax'
 
@@ -55,8 +55,8 @@ export function pausal(p: EngineProfile, income: number, c: TaxConstantsData): P
 export interface PausalPeriod { from: string; to: string; months: number; amount: number }
 
 /**
- * Rozpad roku na období se stejnou měsíční zálohou (zrcadlo PausalSchedule::breakdown).
- * Segmenty z backendu jsou ukotvené k zobrazovanému roku a začínají 1. lednem.
+ * Breakdown of the year into periods with the same monthly advance (mirror of PausalSchedule::breakdown).
+ * Segments from the backend are anchored to the displayed year and start on 1 January.
  */
 export function pausalPeriods(c: TaxConstantsData, band: string): PausalPeriod[] {
   const segs: PausalSegment[] = (c.pausal_monthly || []).filter(s => s && typeof s.from === 'string')
@@ -79,20 +79,20 @@ export interface PausalRateChange {
   previousMonthly: number
   monthly: number
   monthsAtPrevious: number
-  /** Přeplatek za měsíce zaplacené vyšší zálohou (jen při snížení sazby). */
+  /** Overpayment for months paid at the higher advance (only when the rate is lowered). */
   overpaid: number
-  /** O přeplatek snížená nejbližší záloha (§ 38lk ZDP). */
+  /** Nearest advance reduced by the overpayment (§ 38lk ZDP). */
   reducedAdvance: number
 }
 
-/** Poslední změna měsíční zálohy v roce — podklad pro upozornění v UI. */
+/** Last change of the monthly advance in the year — basis for the UI notice. */
 export function pausalRateChange(c: TaxConstantsData, band: string): PausalRateChange | null {
   const p = pausalPeriods(c, band)
   if (p.length < 2) return null
   const last = p[p.length - 1]
   const prev = p[p.length - 2]
   const diff = prev.amount - last.amount
-  if (diff <= 0) return null // zvýšení sazby přeplatek netvoří
+  if (diff <= 0) return null // a rate increase creates no overpayment
   const monthsAtPrevious = p.slice(0, -1).reduce((s, x) => s + x.months, 0)
   const overpaid = Math.round(diff * monthsAtPrevious)
   return {
@@ -111,14 +111,40 @@ function kidSum(n: number, arr: number[]): number {
   return s
 }
 
+/** Credits that reduce the tax only down to zero, in the order of § 35ba–35be ZDP (mirror of nonRefundableCredits). */
+export interface Credits {
+  taxpayer: number; spouse: number; student: number; childcare: number; salesRecords: number
+}
+
+export function nonRefundableCredits(p: EngineProfile, profit: number, c: TaxConstantsData): Credits {
+  const months = Math.max(0, Math.min(12, Math.trunc(p.student_months || 0)))
+  const cap = c.childcare_cap || 0
+  const childcare = (p.childcare_expenses || [])
+    .slice(0, Math.max(0, p.children_count))
+    .reduce((s, v) => s + Math.min(Math.max(0, Number(v) || 0), cap), 0)
+  // § 35be(1): 5 000 CZK, or less when 15 % of the § 7 base exceeds the basic credit by less, else nothing.
+  const salesRecords = p.sales_records_first_year
+    ? Math.min(c.credit_sales_records || 0, Math.max(0, 0.15 * profit - c.credit_taxpayer))
+    : 0
+  return {
+    taxpayer: c.credit_taxpayer,
+    spouse: p.spouse_credit ? c.credit_spouse : 0,
+    student: Math.round((c.credit_student || 0) * months / 12),
+    childcare: Math.round(childcare),
+    salesRecords: Math.round(salesRecords),
+  }
+}
+
 export interface RegularResult {
   exp: number; ded: number; base: number; tax: number; kids: number
+  /** Nominal credits, their sum and how much of it the tax used up (they never go below zero). */
+  credits: Credits; creditsTotal: number; creditsUsed: number
   incomeTax: number; isBonus: boolean; soc: number; hea: number; total: number
   net: number; eff: number; useActual: boolean
 }
 
 export function regular(p: EngineProfile, income: number, c: TaxConstantsData): RegularResult {
-  // Skutečné výdaje (daňová evidence) NEBO výdajový paušál % se stropem.
+  // Actual expenses (tax records) OR the expense flat rate (výdajový paušál) % with a cap.
   const exp = p.use_actual_expenses
     ? Math.max(0, p.actual_expenses || 0)
     : Math.min(income * p.activity_rate / 100, c.expense_caps[p.activity_rate])
@@ -128,17 +154,18 @@ export function regular(p: EngineProfile, income: number, c: TaxConstantsData): 
   const tax = base <= c.tax_high_threshold
     ? base * c.tax_rate_low
     : c.tax_high_threshold * c.tax_rate_low + (base - c.tax_high_threshold) * c.tax_rate_high
-  const nonRef = c.credit_taxpayer + (p.spouse_credit ? c.credit_spouse : 0)
-  const afterNonRef = Math.max(0, tax - nonRef)
-  const kids = kidSum(p.children_count, c.child_credits)
-  const incomeTax = afterNonRef - kids
   const profit = income - exp
-  // Sociální 55 % zisku, zdravotní 50 % zisku (od 2024 odlišné), s ročními minimy.
+  const credits = nonRefundableCredits(p, profit, c)
+  const creditsTotal = Object.values(credits).reduce((s, v) => s + v, 0)
+  const creditsUsed = Math.min(tax, creditsTotal)
+  const kids = kidSum(p.children_count, c.child_credits)
+  const incomeTax = tax - creditsUsed - kids
+  // Social 55 % of profit, health 50 % of profit (differs since 2024), with annual minimums.
   const soc = Math.max(profit * c.social_assessment_pct, p.is_secondary ? c.social_min_base_secondary : c.social_min_base_main) * c.social_rate
   const hea = Math.max(profit * c.health_assessment_pct, c.health_min_base) * c.health_rate
   const total = incomeTax + soc + hea
-  // Čistý příjem = co reálně zbyde (paušální výdaje nejsou reálný výdaj); eff = odvody/příjem.
-  return { exp, ded, base, tax, kids, incomeTax, isBonus: incomeTax < 0, soc, hea, total, net: income - total, eff: income > 0 ? total / income : 0, useActual: !!p.use_actual_expenses }
+  // Net income = what is actually left (flat-rate expenses are not a real expense); eff = levies/income.
+  return { exp, ded, base, tax, kids, credits, creditsTotal, creditsUsed, incomeTax, isBonus: incomeTax < 0, soc, hea, total, net: income - total, eff: income > 0 ? total / income : 0, useActual: !!p.use_actual_expenses }
 }
 
 export interface CompareResult {
@@ -183,14 +210,14 @@ export function predict(p: EngineProfile, ytd: number, months: number, c: TaxCon
   const v = cross.find(x => x.key === 'vatLow')
   const deferMonth = v && v.will && v.month! >= 11 && v.month! <= 12 ? v.month : null
 
-  // Projekce ZISKU (příjmy − výdaje) pro limit vedlejší činnosti — výdaje dle profilu,
-  // stejně jako regular(). Rozhodná částka se měří proti zisku, ne proti příjmu.
+  // Projection of PROFIT (income − expenses) for the secondary activity limit — expenses per profile,
+  // same as regular(). The decisive amount is measured against profit, not income.
   const projExpenses = p.use_actual_expenses
     ? Math.max(0, p.actual_expenses || 0)
     : Math.min(proj * p.activity_rate / 100, c.expense_caps[p.activity_rate])
   const profit = Math.max(0, proj - projExpenses)
 
-  // Vedlejší SVČ: rozhodná částka pro povinnou účast na důchodovém pojištění.
+  // Secondary SVČ: decisive amount for mandatory pension insurance participation.
   let secondary: SecondarySocial | null = null
   const threshold = c.social_secondary_participation_threshold
   if (p.is_secondary && threshold) {

@@ -1455,6 +1455,8 @@ async function removeRepoRate(validFrom: string) {
               <input v-model.number="taxModel.credit_spouse" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
             <label v-for="i in 3" :key="i" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_child', { n: i }) }}</span>
               <input v-model.number="taxModel.child_credits[i - 1]" type="number" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
+            <label v-for="k in (['credit_student', 'childcare_cap', 'credit_sales_records'] as const)" :key="k" class="block"><span class="text-xs text-neutral-500">{{ t('codebooks.tax_f_' + k) }}</span>
+              <input v-model.number="taxModel[k]" type="number" min="0" class="mt-0.5 h-8 w-full px-2 border border-neutral-300 rounded text-sm font-mono" /></label>
           </div>
         </div>
 

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { taxApi, type TaxAnalysis, type TaxProfile } from '@/api/tax'
 import { useToast } from '@/composables/useToast'
 import { formatMoney, formatMonth } from '@/composables/useFormat'
-import { compare as engineCompare, predict as enginePredict, regular as engineRegular, pausalPeriods, pausalRateChange, type EngineProfile } from '@/composables/useTaxEngine'
+import { compare as engineCompare, predict as enginePredict, regular as engineRegular, pausalPeriods, pausalRateChange, type Credits, type EngineProfile, type RegularResult } from '@/composables/useTaxEngine'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -19,7 +19,8 @@ const lastMonthOpen = ref(false)
 const profile = reactive<TaxProfile>({
   activity_rate: 60, use_actual_expenses: false, actual_expenses: 0,
   flat_tax_band: 'none', is_secondary: false, spouse_credit: false,
-  children_count: 0, mortgage_interest: 0, pension_contrib: 0, life_insurance: 0, donations: 0,
+  children_count: 0, student_months: 0, childcare_expenses: [], sales_records_first_year: false,
+  mortgage_interest: 0, pension_contrib: 0, life_insurance: 0, donations: 0,
 })
 
 async function load(y: number) {
@@ -55,8 +56,8 @@ const pred = computed(() =>
     ? enginePredict(engineProfile.value, analysis.value.ytd_income ?? 0, analysis.value.months_elapsed ?? 1, analysis.value.constants)
     : null)
 
-// Paušál: měsíční zálohy se můžou během roku změnit (2026: 1. pásmo od 1. 7.).
-// Pásmo bereme efektivní ze srovnání, jinak deklarované z profilu (predikce).
+// Flat tax: monthly advances may change during the year (2026: band 1 from 1. 7.).
+// We take the effective band from the comparison, otherwise the one declared in the profile (prediction).
 const pausalBand = computed<string | null>(() => {
   if (cmp.value?.pausal.ok && cmp.value.pausal.eff) return cmp.value.pausal.eff
   return profile.flat_tax_band !== 'none' && !analysis.value?.is_vat_payer ? profile.flat_tax_band : null
@@ -68,7 +69,7 @@ const pausalChange = computed(() =>
 const periodLabel = (from: string, to: string) =>
   `${formatMonth(from.slice(0, 7))} – ${formatMonth(to.slice(0, 7))}`
 
-// YoY: čistý příjem standardního režimu loni (stejný profil na loňský příjem + loňské konstanty).
+// YoY: last year's net income under the standard regime (same profile on last year's income + last year's constants).
 const prevNet = computed(() => {
   const p = analysis.value?.prev
   if (!p || !cmp.value) return null
@@ -79,7 +80,26 @@ const yoyNetPct = computed(() => {
   return (cmp.value.regular.net - prevNet.value.net) / Math.abs(prevNet.value.net) * 100
 })
 
-// Teploměr — škála a pozice (procenta)
+// Credits that reduce the tax only down to zero, each labelled with its source paragraph.
+const CREDIT_LABELS: Record<keyof Credits, string> = {
+  taxpayer: 'tax.credit_taxpayer',
+  spouse: 'tax.credit_spouse',
+  student: 'tax.credit_student',
+  childcare: 'tax.credit_childcare',
+  salesRecords: 'tax.credit_sales_records',
+}
+function creditRows(r: RegularResult) {
+  return (Object.keys(CREDIT_LABELS) as (keyof Credits)[])
+    .filter(k => r.credits[k] > 0)
+    .map(k => ({ key: k, label: CREDIT_LABELS[k], amount: r.credits[k] }))
+}
+// The credits of Act 180/2026 Sb. exist from 2027; the profile asks for them only in a year that has them.
+const constants = computed(() => analysis.value?.constants)
+// Forecast: the credits on the projected income of the year.
+const forecastRegular = computed(() =>
+  pred.value && analysis.value ? engineRegular(engineProfile.value, pred.value.proj, analysis.value.constants) : null)
+
+// Thermometer — scale and position (percent)
 const SCALE = 2_700_000
 const pct = (v: number) => Math.min(100, Math.max(0, v / SCALE * 100))
 const ticks = computed(() => [
@@ -116,7 +136,7 @@ async function save() {
       <p class="text-sm text-neutral-500">{{ t('tax.subtitle') }}</p>
     </div>
 
-    <!-- Přepínač roku / režimu -->
+    <!-- Year / regime switcher -->
     <div v-if="analysis" class="inline-flex gap-1.5 bg-neutral-100 border border-neutral-200 rounded-xl p-1.5 mb-6">
       <button v-for="y in analysis.available_years" :key="y" @click="load(y)" type="button"
         class="flex flex-col items-center min-w-[7.5rem] px-5 py-2 rounded-lg transition cursor-pointer border"
@@ -176,7 +196,7 @@ async function save() {
             </select>
           </div>
 
-          <!-- DPH info (mění se v Nastavení) -->
+          <!-- VAT info (changed in the "Nastavení" page) -->
           <div class="flex items-center justify-between text-xs py-2 border-t border-neutral-100">
             <span class="text-neutral-600">{{ t('settings.is_vat_payer') }}</span>
             <span :class="analysis.is_vat_payer ? 'text-danger-600 font-medium' : 'text-success-600 font-medium'">
@@ -209,6 +229,36 @@ async function save() {
             </div>
           </div>
 
+          <!-- Credits of Act 180/2026 Sb., from 2027 -->
+          <div v-if="constants?.credit_student" class="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100">
+            <label for="tax-student-months" class="text-xs font-medium text-neutral-700">
+              {{ t('tax.student_months') }}
+              <small class="block font-normal text-neutral-400">{{ t('tax.student_months_hint') }}</small>
+            </label>
+            <input id="tax-student-months" v-model.number="profile.student_months" type="number" min="0" max="12" data-testid="tax-student-months"
+              class="w-16 h-9 px-2 border border-neutral-300 rounded-md text-sm text-right shrink-0">
+          </div>
+
+          <div v-if="constants?.childcare_cap" class="pt-2 border-t border-neutral-100" data-testid="tax-childcare">
+            <div class="text-xs font-medium text-neutral-700 mb-1">{{ t('tax.childcare') }}</div>
+            <label v-for="i in profile.children_count" :key="i" class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-xs text-neutral-600">{{ t('tax.childcare_child', { n: i }) }}</span>
+              <input v-model.number="profile.childcare_expenses[i - 1]" type="number" min="0" step="100"
+                class="w-28 h-9 px-3 border border-neutral-300 rounded-md text-sm text-right">
+            </label>
+            <p class="text-[11px] text-neutral-400">
+              {{ profile.children_count ? t('tax.childcare_hint', { cap: formatMoney(constants.childcare_cap, 'CZK') }) : t('tax.childcare_no_children') }}
+            </p>
+          </div>
+
+          <label v-if="constants?.credit_sales_records" class="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100 cursor-pointer">
+            <span class="text-xs font-medium text-neutral-700">
+              {{ t('tax.sales_records') }}
+              <small class="block font-normal text-neutral-400">{{ t('tax.sales_records_hint') }}</small>
+            </span>
+            <input v-model="profile.sales_records_first_year" type="checkbox" data-testid="tax-sales-records" class="rounded border-neutral-300 text-primary-600 shrink-0">
+          </label>
+
           <div>
             <label class="block text-xs font-medium text-neutral-700 mb-1">{{ t('tax.mortgage') }}</label>
             <input v-model.number="profile.mortgage_interest" type="number" min="0" step="1000"
@@ -230,9 +280,9 @@ async function save() {
         </div>
       </div>
 
-      <!-- ── VÝSLEDKY ── -->
+      <!-- ── RESULTS ── -->
       <div>
-        <!-- Čistý příjem za minulý měsíc (odhad, nezávisle na zvoleném roce) -->
+        <!-- Net income for last month (estimate, independent of the selected year) -->
         <div v-if="analysis.last_month" class="bg-surface border border-neutral-200 rounded-lg shadow-sm mb-6 overflow-hidden">
           <button type="button" @click="lastMonthOpen = !lastMonthOpen"
             class="w-full flex items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer hover:bg-neutral-50">
@@ -260,7 +310,7 @@ async function save() {
           </div>
         </div>
 
-        <!-- Změna měsíční zálohy paušálu uprostřed roku (2026: 1. pásmo od 1. 7.) -->
+        <!-- Mid-year change of the flat tax monthly advance (2026: band 1 from 1. 7.) -->
         <div v-if="pausalChange" class="flex gap-3 items-start bg-warning-50 border border-warning-200 rounded-xl px-4 py-3 mb-6">
           <span class="text-xl leading-none">📆</span>
           <div class="text-sm text-neutral-700">
@@ -279,14 +329,14 @@ async function save() {
           </div>
         </div>
 
-        <!-- RETROSPEKTIVA (uzavřený rok) -->
+        <!-- RETROSPECTIVE (closed year) -->
         <template v-if="cmp">
           <div class="text-sm text-neutral-500 mb-3">
             {{ t('tax.income_label') }}: <span class="font-mono font-semibold text-neutral-900">{{ formatMoney(income, 'CZK') }}</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <!-- Paušál -->
+            <!-- Flat tax -->
             <div class="relative border rounded-xl p-5 bg-surface"
               :class="[cmp.winner === 'pausal' ? 'border-success-600 ring-2 ring-success-50' : 'border-neutral-200', !cmp.pausal.ok ? 'opacity-60' : '']">
               <span v-if="cmp.winner === 'pausal'" class="absolute -top-2.5 left-4 bg-success-600 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">{{ t('tax.best') }}</span>
@@ -299,7 +349,7 @@ async function save() {
                 </template>
                 <template v-else>{{ cmp.pausal.reason === 'vat_payer' ? t('tax.vat_payer_note') : t('tax.over_2m_note') }}</template>
               </div>
-              <!-- Měsíční zálohy — při změně sazby uprostřed roku po obdobích, ne průměr -->
+              <!-- Monthly advances — by period when the rate changes mid-year, not an average -->
               <div v-if="cmp.pausal.ok && pausalMonths.length" class="mt-2 space-y-0.5">
                 <div v-for="p in pausalMonths" :key="p.from" class="flex justify-between gap-2 text-[11px] text-neutral-500">
                   <span>{{ pausalMonths.length > 1 ? periodLabel(p.from, p.to) : t('tax.pausal_monthly_label') }}</span>
@@ -307,7 +357,7 @@ async function save() {
                 </div>
               </div>
             </div>
-            <!-- Běžný režim -->
+            <!-- Regular regime -->
             <div class="relative border rounded-xl p-5 bg-surface"
               :class="cmp.winner === 'regular' ? 'border-success-600 ring-2 ring-success-50' : 'border-neutral-200'">
               <span v-if="cmp.winner === 'regular'" class="absolute -top-2.5 left-4 bg-success-600 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">{{ t('tax.best') }}</span>
@@ -344,6 +394,9 @@ async function save() {
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">− {{ cmp.regular.useActual ? t('tax.bd_expenses_actual') : t('tax.bd_expenses', { rate: profile.activity_rate }) }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.exp, 'CZK') }}</td></tr>
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">− {{ t('tax.bd_deductions') }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.ded, 'CZK') }}</td></tr>
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">= {{ t('tax.bd_base') }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.base, 'CZK') }}</td></tr>
+                <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">{{ t('tax.bd_tax_gross') }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.tax, 'CZK') }}</td></tr>
+                <tr v-for="r in creditRows(cmp.regular)" :key="r.key" class="border-b border-neutral-100"><td class="py-1.5 pl-3 text-xs text-neutral-500">− {{ t(r.label) }}</td><td class="py-1.5 text-right text-xs font-mono text-neutral-500">{{ formatMoney(r.amount, 'CZK') }}</td></tr>
+                <tr v-if="cmp.regular.kids > 0" class="border-b border-neutral-100"><td class="py-1.5 pl-3 text-xs text-neutral-500">− {{ t('tax.credit_children') }}</td><td class="py-1.5 text-right text-xs font-mono text-neutral-500">{{ formatMoney(cmp.regular.kids, 'CZK') }}</td></tr>
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">{{ t('tax.bd_tax_after') }}</td><td class="py-1.5 text-right font-medium font-mono" :class="cmp.regular.isBonus ? 'text-success-600' : ''">{{ formatMoney(cmp.regular.incomeTax, 'CZK') }}</td></tr>
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">+ {{ t('tax.bd_social') }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.soc, 'CZK') }}</td></tr>
                 <tr class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">+ {{ t('tax.bd_health') }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(cmp.regular.hea, 'CZK') }}</td></tr>
@@ -362,7 +415,7 @@ async function save() {
           </div>
         </template>
 
-        <!-- PREDIKCE (běžící rok) -->
+        <!-- PREDICTION (running year) -->
         <template v-else-if="pred">
           <div class="grid grid-cols-3 gap-4 mb-4">
             <div class="bg-surface border border-neutral-200 rounded-lg p-4 shadow-sm">
@@ -382,7 +435,7 @@ async function save() {
           <div class="bg-surface border border-neutral-200 rounded-lg p-5 shadow-sm">
             <h2 class="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-4">{{ t('tax.thermometer') }} · {{ year }}</h2>
 
-            <!-- teploměr -->
+            <!-- thermometer -->
             <div class="relative h-7 rounded-md overflow-hidden border border-neutral-200 bg-gradient-to-r from-success-50 from-[75%] to-warning-50 to-[75%]">
               <div class="absolute inset-y-0 left-0 bg-primary-600/90" :style="{ width: pct(pred.ytd) + '%' }"></div>
               <div class="absolute inset-y-[-4px] w-0.5 bg-danger-600" :style="{ left: pct(pred.proj) + '%' }"></div>
@@ -394,7 +447,7 @@ async function save() {
               </div>
             </div>
 
-            <!-- varování -->
+            <!-- warning -->
             <div class="space-y-2 mt-4">
               <div v-for="x in pred.cross" :key="x.key"
                 class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm border"
@@ -406,7 +459,7 @@ async function save() {
                 </div>
               </div>
 
-              <!-- Vedlejší činnost: rozhodná částka pro placení sociálního pojištění (měří se proti zisku) -->
+              <!-- Secondary activity: decisive amount for paying social insurance (measured against profit) -->
               <div v-if="pred.secondary"
                 class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm border"
                 :class="pred.secondary.will ? 'bg-danger-50 border-danger-500/30 text-danger-600' : 'bg-success-50 border-success-600/20 text-success-700'">
@@ -425,6 +478,23 @@ async function save() {
               <span>💡</span>
               <span>{{ t('tax.defer_tip', { month: monthLabel(pred.deferMonth) }) }}</span>
             </div>
+          </div>
+
+          <!-- Tax credits of the year with their source paragraphs, applied to the projection -->
+          <div v-if="forecastRegular" class="bg-surface border border-neutral-200 rounded-lg p-5 shadow-sm mt-4" data-testid="tax-credits">
+            <h2 class="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-3">{{ t('tax.credits_title', { year }) }}</h2>
+            <table class="w-full text-sm">
+              <tbody>
+                <tr v-for="r in creditRows(forecastRegular)" :key="r.key" class="border-b border-neutral-100"><td class="py-1.5 text-neutral-600">{{ t(r.label) }}</td><td class="py-1.5 text-right font-medium font-mono">{{ formatMoney(r.amount, 'CZK') }}</td></tr>
+                <tr><td class="pt-2 font-bold text-neutral-900">{{ t('tax.credits_total') }}</td><td class="pt-2 text-right font-bold font-mono">{{ formatMoney(forecastRegular.creditsTotal, 'CZK') }}</td></tr>
+              </tbody>
+            </table>
+            <p class="mt-3 text-xs text-neutral-500">
+              {{ pred.proj > 0
+                ? t('tax.credits_projection', { income: formatMoney(pred.proj, 'CZK'), tax: formatMoney(forecastRegular.tax, 'CZK'), used: formatMoney(forecastRegular.creditsUsed, 'CZK') })
+                : t('tax.credits_no_projection') }}
+            </p>
+            <p class="mt-1 text-[11px] text-neutral-400">{{ t('tax.credits_hint') }}</p>
           </div>
         </template>
 
