@@ -5848,9 +5848,11 @@ paths:
       description: |
         Trvalé příkazy, kterými vlastník platí zálohy. Aplikace nevidí bankovní účet, a platba trvalým příkazem by
         se v harmonogramu jevila jako po termínu. Položka harmonogramu (záloha na paušální daň, na sociální
-        a zdravotní pojištění, na daň z příjmů) se trvalým příkazem považuje za zaplacenou v den jeho platby:
-        v nejpozdějším měsíci, v němž `day_of_month` (u kratšího měsíce poslední den) nepřipadá po termínu a je
-        nejvýše 31 dnů před ním, pokud v ten den příkaz platí (`valid_from` – `valid_to`). Když takových příkazů
+        a zdravotní pojištění, na daň z příjmů) se trvalým příkazem považuje za zaplacenou v den jeho platby,
+        pokud v ten den příkaz platí (`valid_from` – `valid_to`). Den platby je `day_of_month` (u kratšího měsíce
+        poslední den) v nejpozdějším měsíci, kdy nepřipadá po termínu a je nejvýše 31 dnů před ním; u měsíční
+        zálohy s `pays_for: current` navíc nejpozději v měsíci, za který se platí. S `pays_for: previous` platí
+        měsíční záloha `day_of_month` v následujícím měsíci, pokud to stihne do termínu. Když takových příkazů
         platí víc, vyhrává ten s pozdějším `valid_from`.
       parameters:
         - $ref: '#/components/parameters/SupplierIdHeader'
@@ -8026,6 +8028,7 @@ components:
         type: { type: string, enum: [pausal, insurance_social, insurance_health, income_tax_advance] }
         amount: { type: number }
         day_of_month: { type: integer, minimum: 1, maximum: 31, description: 'U kratšího měsíce poslední den měsíce' }
+        pays_for: { type: string, enum: [current, previous], description: 'U měsíčních záloh: current = záloha za leden placená v lednu (nebo předem), previous = placená v únoru. Párování viz /timeline/standing-orders.' }
         valid_from: { type: string, format: date }
         valid_to: { type: string, format: date, nullable: true }
         note: { type: string, nullable: true }
@@ -8036,6 +8039,7 @@ components:
         type: { type: string, enum: [pausal, insurance_social, insurance_health, income_tax_advance] }
         amount: { type: number, exclusiveMinimum: 0, maximum: 9999999.99 }
         day_of_month: { type: integer, minimum: 1, maximum: 31 }
+        pays_for: { type: string, enum: [current, previous], default: current }
         valid_from: { type: string, format: date }
         valid_to: { type: string, format: date, nullable: true }
         note: { type: string, maxLength: 255, nullable: true }

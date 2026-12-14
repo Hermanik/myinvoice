@@ -11,6 +11,7 @@ import {
   type InvoicingDue,
   type StandingOrder,
   type StandingOrderInput,
+  type StandingOrderPaysFor,
   type StandingOrderType,
   type TimelineSettings,
 } from '@/api/timeline'
@@ -19,7 +20,7 @@ import Modal from '@/components/ui/Modal.vue'
 import { formatDate, formatMoney } from '@/composables/useFormat'
 import { useToast } from '@/composables/useToast'
 import { appIsoDate } from '@/utils/date'
-import { isYmd, STANDING_ORDER_TYPES } from '@/utils/timeline'
+import { isYmd, STANDING_ORDER_PAYS_FOR, STANDING_ORDER_TYPES } from '@/utils/timeline'
 
 const props = defineProps<{ settings: TimelineSettings }>()
 const emit = defineEmits<{
@@ -51,6 +52,7 @@ interface OrderForm {
   type: StandingOrderType
   amount: string
   day_of_month: string
+  pays_for: StandingOrderPaysFor
   valid_from: string
   valid_to: string
   note: string
@@ -60,13 +62,13 @@ const saving = ref(false)
 const formError = ref('')
 
 function openAdd() {
-  form.value = { id: null, type: 'pausal', amount: '', day_of_month: '', valid_from: appIsoDate(), valid_to: '', note: '' }
+  form.value = { id: null, type: 'pausal', amount: '', day_of_month: '', pays_for: 'current', valid_from: appIsoDate(), valid_to: '', note: '' }
   formError.value = ''
 }
 
 function openEdit(o: StandingOrder) {
   form.value = {
-    id: o.id, type: o.type, amount: String(o.amount), day_of_month: String(o.day_of_month),
+    id: o.id, type: o.type, amount: String(o.amount), day_of_month: String(o.day_of_month), pays_for: o.pays_for,
     valid_from: o.valid_from, valid_to: o.valid_to ?? '', note: o.note ?? '',
   }
   formError.value = ''
@@ -79,7 +81,7 @@ function orderBody(f: OrderForm): StandingOrderInput | null {
   const validTo = f.valid_to || null
   if (!(amount > 0) || !Number.isInteger(day) || day < 1 || day > 31 || !isYmd(f.valid_from)) return null
   if (validTo !== null && (!isYmd(validTo) || validTo < f.valid_from)) return null
-  return { type: f.type, amount, day_of_month: day, valid_from: f.valid_from, valid_to: validTo, note: f.note.trim() || null }
+  return { type: f.type, amount, day_of_month: day, pays_for: f.pays_for, valid_from: f.valid_from, valid_to: validTo, note: f.note.trim() || null }
 }
 
 /** A change of the orders: say so, reload the list and the timeline (which they decide) at the same time. */
@@ -169,7 +171,7 @@ const validity = (o: StandingOrder) => o.valid_to
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-neutral-900">{{ t('timeline.order_types.' + o.type) }}</div>
               <div class="text-xs text-neutral-500">
-                {{ t('timeline.order_day_value', { day: o.day_of_month }) }} · {{ validity(o) }}<template v-if="o.note"> · {{ o.note }}</template>
+                {{ t('timeline.order_day_value', { day: o.day_of_month }) }} · {{ t('timeline.order_pays_for_options.' + o.pays_for) }} · {{ validity(o) }}<template v-if="o.note"> · {{ o.note }}</template>
               </div>
             </div>
             <span class="font-mono text-sm text-neutral-800">{{ formatMoney(o.amount, 'CZK', 0) }}</span>
@@ -201,6 +203,13 @@ const validity = (o: StandingOrder) => o.valid_to
             </div>
           </div>
           <p class="text-xs text-neutral-500 -mt-1">{{ t('timeline.order_day_hint') }}</p>
+          <div>
+            <label class="block text-xs font-medium text-neutral-700 mb-1">{{ t('timeline.order_pays_for') }}</label>
+            <select v-model="form.pays_for" class="w-full h-9 px-3 border border-neutral-300 rounded-md text-sm bg-surface" data-testid="timeline-order-pays-for">
+              <option v-for="month in STANDING_ORDER_PAYS_FOR" :key="month" :value="month">{{ t('timeline.order_pays_for_options.' + month) }}</option>
+            </select>
+            <p class="text-xs text-neutral-500 mt-1">{{ t('timeline.order_pays_for_hint') }}</p>
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-medium text-neutral-700 mb-1">{{ t('timeline.order_from') }}</label>

@@ -96,10 +96,10 @@ final class TimelinePaymentsTest extends TestCase
         $this->sale('2097-10-01', 300000, '2097-10-05');
     }
 
-    private function order(string $type, float $amount, int $day = 12, string $from = '2097-01-01', ?string $to = null): int
+    private function order(string $type, float $amount, int $day = 12, string $from = '2097-01-01', ?string $to = null, string $paysFor = 'current'): int
     {
         return $this->repo->createStandingOrder($this->fx->supplierId, [
-            'type' => $type, 'amount' => $amount, 'day_of_month' => $day, 'valid_from' => $from, 'valid_to' => $to, 'note' => null,
+            'type' => $type, 'amount' => $amount, 'day_of_month' => $day, 'pays_for' => $paysFor, 'valid_from' => $from, 'valid_to' => $to, 'note' => null,
         ], $this->fx->userId);
     }
 
@@ -199,9 +199,25 @@ final class TimelinePaymentsTest extends TestCase
         self::assertSame('standing_order', $items['ins_social:2098-01']['done_source']);
         self::assertSame('2098-01-12', $items['ins_social:2098-01']['params']['paid_on'], 'due 31. 1.: the 12th of the same month');
         self::assertSame('standing_order', $items['ins_health:2098-02']['done_source']);
-        self::assertSame('2098-02-12', $items['ins_health:2098-02']['params']['paid_on'], 'due 8. 3.: the 12th of the month before');
+        self::assertSame('2098-02-12', $items['ins_health:2098-02']['params']['paid_on'], 'due 8. 3.: the 12th of its own month');
         self::assertNull($items['ins_social:2098-03']['done_source'], 'paid on 12. 3., still to come');
         self::assertSame('upcoming', $items['ins_social:2098-03']['status']);
+    }
+
+    public function testAnInsuranceOrderPaysTheMonthItIsSetFor(): void
+    {
+        // Health advances paid on the 5th: for January either on 5. 1. (current month) or on 5. 2. (previous month),
+        // both before the due date 8. 2.
+        $current = $this->order('insurance_health', 3488.0, 5, '2098-01-01');
+        $items = $this->items('2098-03-01', '2098-01-01', '2098-04-30');
+        self::assertSame('2098-01-05', $items['ins_health:2098-01']['params']['paid_on']);
+        self::assertSame('2098-02-05', $items['ins_health:2098-02']['params']['paid_on']);
+
+        $this->repo->deleteStandingOrder($this->fx->supplierId, $current);
+        $this->order('insurance_health', 3488.0, 5, '2098-01-01', paysFor: 'previous');
+        $items = $this->items('2098-03-01', '2098-01-01', '2098-04-30');
+        self::assertSame('2098-02-05', $items['ins_health:2098-01']['params']['paid_on']);
+        self::assertSame('upcoming', $items['ins_health:2098-02']['status'], 'paid on 5. 3., still to come');
     }
 
     public function testStandingOrderIsAvailableOnlyToItsSupplier(): void

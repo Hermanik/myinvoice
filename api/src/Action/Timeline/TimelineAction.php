@@ -25,7 +25,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  *   PUT    /api/timeline/custom-items/{id}     edit / mark done
  *   DELETE /api/timeline/custom-items/{id}
  *   GET    /api/timeline/standing-orders       the regular payments the owner pays by standing order
- *   POST   /api/timeline/standing-orders       {type, amount, day_of_month, valid_from, valid_to?, note?}
+ *   POST   /api/timeline/standing-orders       {type, amount, day_of_month, pays_for?, valid_from, valid_to?, note?}
  *   PUT    /api/timeline/standing-orders/{id}  edit
  *   DELETE /api/timeline/standing-orders/{id}
  *   GET    /api/timeline/settings              {invoicing_due, invoicing_working_day}
@@ -270,6 +270,10 @@ final class TimelineAction
         if ($day === false) {
             $errors['day_of_month'] = ['Den v měsíci musí být číslo od 1 do 31.'];
         }
+        $paysFor = (string) ($pick('pays_for') ?? 'current');
+        if (!in_array($paysFor, StandingOrders::PAYS_FOR, true)) {
+            $errors['pays_for'] = ['Příkaz platí buď za běžný, nebo za předchozí měsíc.'];
+        }
         $validFrom = (string) $pick('valid_from');
         if (!self::isDate($validFrom)) {
             $errors['valid_from'] = ['Platnost od musí být datum RRRR-MM-DD.'];
@@ -284,7 +288,7 @@ final class TimelineAction
         }
 
         return [[
-            'type' => $type, 'amount' => round((float) $amount, 2), 'day_of_month' => (int) $day,
+            'type' => $type, 'amount' => round((float) $amount, 2), 'day_of_month' => (int) $day, 'pays_for' => $paysFor,
             'valid_from' => $validFrom, 'valid_to' => $validTo, 'note' => $note,
         ], $errors];
     }

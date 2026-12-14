@@ -1,7 +1,7 @@
 import { api } from './client'
-import type { StandingOrderType, TimelineCategory } from '../utils/timeline'
+import type { StandingOrderPaysFor, StandingOrderType, TimelineCategory } from '../utils/timeline'
 
-export type { StandingOrderType, TimelineCategory }
+export type { StandingOrderPaysFor, StandingOrderType, TimelineCategory }
 export type TimelineStatus = 'done' | 'overdue' | 'due_soon' | 'upcoming' | 'info' | 'unverified'
 
 export interface TimelineMark {
@@ -119,6 +119,8 @@ export interface StandingOrderInput {
   type: StandingOrderType
   amount: number
   day_of_month: number
+  /** Monthly advances only: `current` = the payment of January pays January, `previous` = it pays December. */
+  pays_for: StandingOrderPaysFor
   valid_from: string
   valid_to: string | null
   note: string | null
