@@ -22,8 +22,9 @@ Pro minulý rok porovná dva režimy a vybere levnější:
   základ daně dle §7, progresivní daň 15 / 23 %, slevy (poplatník, manžel/ka,
   děti vč. daňového bonusu) a sociální + zdravotní pojistné.
 
-Rozpad ukáže cestu **příjem → výdaje → základ → daň → pojistné → odvody celkem →
-čistý příjem** a **efektivní sazbu odvodů**. Pokud byl loni příjem, přidá i
+Rozpad ukáže cestu **příjem → výdaje → základ → daň → slevy → pojistné → odvody
+celkem → čistý příjem** a **efektivní sazbu odvodů**. Každá sleva má v rozpadu
+vlastní řádek s paragrafem zákona o daních z příjmů. Pokud byl loni příjem, přidá i
 **meziroční (YoY) srovnání** čistého příjmu.
 
 ### Změna měsíční zálohy uprostřed roku
@@ -65,6 +66,31 @@ Ukáže, zda zisk zůstane pod limitem (sociální pojištění z vedlejší či
 neplatí), nebo limit překročíš a v kterém měsíci. Částku lze pro daný rok upravit
 v `Nastavení → Číselníky → Daňové konstanty`.
 
+Pod teploměrem je karta **Slevy na dani** s každou slevou roku a jejím
+paragrafem. Z projekce příjmu ukáže, jakou daň projekce dává a kolik z ní slevy
+umažou. Na začátku roku, kdy projekce ještě není, ukáže jen samotné slevy.
+
+Přepínač roků nabízí i **příští rok**, jakmile pro něj existují daňové
+konstanty (v aplikaci nebo v číselníku). Profil i slevy tak jde nastavit
+dopředu.
+
+## Slevy na dani od roku 2027
+
+Zákon č. 180/2026 Sb. vrací od zdaňovacího období 2027 tři slevy. Optimalizátor
+i odhady daně v Harmonogramu je počítají, pokud je zadáš v profilu roku:
+
+| Sleva | Paragraf | Výše | Co zadat v profilu |
+|---|---|---|---|
+| Sleva na studenta | § 35bc ZDP | 4 020 Kč za rok, 1/12 za každý měsíc studia; do 26 let, u prezenčního doktorského studia do 28 | **Měsíce studia** (0–12) |
+| Sleva za umístění dítěte (školkovné) | § 35bd ZDP | doložené platby za mateřskou školu, dětskou skupinu nebo srovnatelné zařízení, na dítě nejvýš minimální mzda (2027: 24 900 Kč) | **Školkovné za rok** u každého vyživovaného dítěte, bez stravného. Uplatní ho jen jeden z rodičů. |
+| Sleva na evidenci tržeb | § 35be ZDP | 5 000 Kč, při nízkém zisku méně (15 % dílčího základu daně podle § 7 minus základní sleva na poplatníka) | **První rok evidence tržeb** (jen v prvním roce, kdy evidueš tržbu) |
+
+Všechny tři snižují daň **nejvýš na nulu** a uplatní se před daňovým
+zvýhodněním na děti (§ 35c), takže daňový bonus nezvětší. Pro roky 2025 a 2026
+jsou nulové a pole se v profilu nezobrazí. Částky jsou v
+`Nastavení → Číselníky → Daňové konstanty` (sleva na studenta, strop
+školkovného na dítě, sleva na evidenci tržeb).
+
 ## Profil (per rok)
 
 Nastav jednou, dopočítá se automaticky. Uloží se k danému roku:
@@ -76,6 +102,7 @@ Nastav jednou, dopočítá se automaticky. Uloží se k danému roku:
 | Pásmo paušální daně | Přihlášené pásmo (none / 1. / 2. / 3.) |
 | Vedlejší činnost | Jiná minima pojistného; v běžícím roce přidá na teploměr i hlídání rozhodné částky pro účast na sociálním pojištění |
 | Slevy / odpočty | Manžel/ka, počet dětí, úroky hypotéky, penzijní/životní, dary |
+| Slevy od 2027 | Měsíce studia, školkovné za rok u každého dítěte, první rok evidence tržeb (viz výše) |
 
 ## Dashboard
 

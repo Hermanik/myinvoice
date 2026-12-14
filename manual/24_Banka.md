@@ -256,6 +256,35 @@ aplikace dohledá mezi nespárovanými odchozími transakcemi: stejná pravidla 
 variabilní symbol, přesná částka), jen se hledá v okolí **±60 dní kolem termínu splatnosti**
 období.
 
+### 24.4.6 E-mail „kolik odložit“ po přijaté platbě
+
+Po každé příchozí platbě přiřazené k vystavené faktuře může přijít e-mail s tím,
+kolik z platby poslat na obálky:
+
+- **DPH** — DPH zaplaceného dokladu, poměrně k zaplacené částce. Doklad bez DPH
+  (neplátce, přenesená daňová povinnost) dá 0.
+- **Daně** — procento ze základu platby bez DPH. Do hranice příjmů roku platí
+  nižší sazba, nad ní vyšší. Platbu, která hranici překročí, rozdělí poměrem na
+  obě sazby. Příjmy roku se počítají stejně jako u daně z příjmů: zaplacené
+  faktury v kalendářním roce úhrady, bez příjmů osvobozených od daně.
+- **Zbytek** — co zbyde.
+
+E-mail jde jen na zadanou adresu (klientovi nikdy). Odejde po automatickém
+spárování z výpisu nebo avíza, po ručním spárování, po rozdělené úhradě, po
+„Označit jako zaplacené“ i po ručně zadané platbě. Import historie z iDokladu
+e-maily neposílá. Ke každé platbě přijde nejvýš jednou. Když se odeslání
+nepovede, zapíše se varování do logu a platba zůstane neoznámená.
+
+**Nastavení:** `Nastavení → Kolik odložit z platby` (jen admin, pro aktuální
+firmu): zapnutí, adresa příjemce, sazba do hranice a nad ní (výchozí 15 % a
+38 %) a hranice příjmů roku (výchozí 2 000 000 Kč). Tlačítko **Poslat zkušební
+e-mail** pošle ukázku z poslední platby (nebo z ukázkové částky) s předmětem
+„[Zkouška]“ a nic neeviduje.
+
+Ruční náhled pro správce serveru:
+`php api/bin/envelope-notice.php --payment=ID` vypíše částky bez odeslání,
+`--send` pošle zkušební e-mail příjemci.
+
 ## 24.5 Reverse: zrušení spárování
 
 Pokud automatika spárovala chybně:
