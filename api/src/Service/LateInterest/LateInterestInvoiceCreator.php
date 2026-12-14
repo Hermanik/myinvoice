@@ -184,7 +184,7 @@ final class LateInterestInvoiceCreator
             'note_below_items'        => self::noteBelow($lang),
             'items'                   => $items,
         ];
-        $body = $this->defaults->resolve($body);
+        $body = $this->defaults->resolve($body, (int) $source['supplier_id']);
 
         $errors = InvoiceValidation::invoice(
             $body,

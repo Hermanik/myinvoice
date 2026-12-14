@@ -7,7 +7,6 @@ namespace MyInvoice\Action\Invoice;
 use MyInvoice\Http\Json;
 use MyInvoice\Http\SupplierGuard;
 use MyInvoice\Middleware\AuthMiddleware;
-use MyInvoice\Repository\ClientRepository;
 use MyInvoice\Repository\InvoiceRepository;
 use MyInvoice\Service\ActivityLogger;
 use MyInvoice\Service\Currency\ExchangeRateApplier;
@@ -27,7 +26,6 @@ final class CreateInvoiceAction
 
     public function __construct(
         private readonly InvoiceRepository $repo,
-        private readonly ClientRepository $clients,
         private readonly InvoiceDefaults $defaults,
         private readonly InvoiceCalculator $calc,
         private readonly VatClassificationDefaulter $vatDefaulter,
@@ -42,7 +40,7 @@ final class CreateInvoiceAction
     {
         $body = (array) ($request->getParsedBody() ?? []);
         try {
-            $body = $this->defaults->resolve($body);
+            $body = $this->defaults->resolve($body, SupplierGuard::currentId($request));
         } catch (\InvalidArgumentException $e) {
             return Json::error($response, 'integrity_violation', $e->getMessage(), 400);
         }
@@ -53,11 +51,6 @@ final class CreateInvoiceAction
         $errors = InvoiceValidation::invoice($body, $this->repo->vatRateMap(), $this->repo->vatRateCountryMap(), $vatStatus);
         if (!empty($errors)) {
             return Json::error($response, 'validation_failed', 'Validace selhala', 400, ['fields' => $errors]);
-        }
-
-        // Klient musí existovat A patřit aktuálnímu supplier (proti cross-supplier injection)
-        if (!SupplierGuard::owns($request, $this->clients->find((int) $body['client_id']))) {
-            return Json::error($response, 'client_not_found', 'Klient neexistuje.', 400);
         }
 
         $user = (array) $request->getAttribute(AuthMiddleware::ATTR_USER, []);
@@ -78,7 +71,14 @@ final class CreateInvoiceAction
         }
         $this->repo->replaceItems($id, (array) ($body['items'] ?? []));
         $this->calc->recompute($id);
-        $rateMeta = $this->rateApplier->applyToInvoice($id);
+        // Ruční kurz z těla má přednost před ČNB stejně jako u PUT (UpdateInvoiceAction),
+        // rozhodný den je DUZP s fallbackem na vystavení. U CZK ho applier vynuluje.
+        $userRate = $body['exchange_rate'] ?? null;
+        $rateMeta = null;
+        if (!(is_numeric($userRate) && (float) $userRate > 0
+            && $this->rateApplier->applyManualRate($id, (float) $userRate))) {
+            $rateMeta = $this->rateApplier->applyToInvoice($id);
+        }
 
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());
         $this->logger->log('invoice.created', $userId, 'invoice', $id, [

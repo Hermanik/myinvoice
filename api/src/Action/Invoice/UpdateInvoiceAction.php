@@ -90,11 +90,21 @@ final class UpdateInvoiceAction
         // (proforma) → faktura. U draftu se typ mění bez přečíslování (číslo se přidělí
         // až při vystavení), takže ten jede beze změny v else větvi.
         $renumber = null;
-        if ($isIssued
+        $shouldRenumber = $isIssued
             && in_array($requestedType, $validTypes, true)
             && $requestedType !== $existingType
-            && in_array($existingType, $validTypes, true)  // ne cancellation/tax_document
-        ) {
+            && in_array($existingType, $validTypes, true);
+        $body['invoice_type'] = $shouldRenumber || (!$isIssued && in_array($requestedType, $validTypes, true))
+            ? $requestedType
+            : $existingType;
+        $requestedIssueDate = $body['issue_date'] ?? null;
+        try {
+            $body = $this->defaults->resolve($body, (int) $existing['supplier_id']);
+        } catch (\InvalidArgumentException $e) {
+            return Json::error($response, 'integrity_violation', $e->getMessage(), 400);
+        }
+
+        if ($shouldRenumber) {
             $supplierId = (int) ($existing['supplier_id'] ?? 0);
             $oldVs      = (string) ($existing['varsymbol'] ?? '');
 
@@ -127,7 +137,7 @@ final class UpdateInvoiceAction
             }
 
             // 2) Přiděl nové číslo v řadě cílového typu (datum/klient z payloadu, fallback na staré).
-            $newDate   = !empty($body['issue_date']) ? new \DateTimeImmutable((string) $body['issue_date']) : ($oldDate ?? new \DateTimeImmutable('today'));
+            $newDate   = !empty($requestedIssueDate) ? new \DateTimeImmutable((string) $requestedIssueDate) : ($oldDate ?? new \DateTimeImmutable('today'));
             $newClient = isset($body['client_id']) ? (int) $body['client_id'] : $oldClient;
             try {
                 $newVs = $this->varsymbol->next($supplierId, $requestedType, $newDate, $newClient);
@@ -135,25 +145,10 @@ final class UpdateInvoiceAction
                 return Json::error($response, 'varsymbol_failed', $e->getMessage(), 500);
             }
 
-            $body['invoice_type'] = $requestedType;
             $body['varsymbol']    = $newVs;
             $renumber = ['from' => $oldVs, 'to' => $newVs, 'from_type' => $existingType, 'to_type' => $requestedType];
-        } else {
-            // Bez přečíslování: typ je u vystavené faktury immutable (číslo + auditní stopa),
-            // u draftu lze přepnout mezi invoice/proforma/dobropis (ne na storno/cancellation).
-            if ($isIssued || !in_array($requestedType, $validTypes, true)) {
-                $body['invoice_type'] = $existingType;
-            }
-            // Varsymbol vystavené faktury je immutable bez změny typu (snapshot pro účetní
-            // evidenci a PDF); ruční přepis čísla se řeší dobropisem/stornem.
-            if ($isIssued) {
-                unset($body['varsymbol']);
-            }
-        }
-        try {
-            $body = $this->defaults->resolve($body);
-        } catch (\InvalidArgumentException $e) {
-            return Json::error($response, 'integrity_violation', $e->getMessage(), 400);
+        } elseif ($isIssued) {
+            unset($body['varsymbol']);
         }
 
         $vatStatus = $this->vatStatus->statusForDocument((int) $existing['supplier_id'], $body['tax_date'] ?? null, $body['issue_date'] ?? null);
@@ -197,8 +192,8 @@ final class UpdateInvoiceAction
         $userRateProvided = $userRate !== null && $userRate !== '' && is_numeric($userRate) && (float) $userRate > 0;
 
         if ($userRateProvided) {
-            // Manuální override z UI — preserve s issue_date jako rate_date
-            $this->repo->setExchangeRate($id, (float) $userRate, (string) $body['issue_date']);
+            // Manuální override z UI — rate_date = rozhodný den (DUZP, fallback vystavení)
+            $this->rateApplier->applyManualRate($id, (float) $userRate);
         } elseif ($wasDraft && ($currencyChanged || $issueDateChanged || $taxDateChanged)) {
             $rateMeta = $this->rateApplier->applyToInvoice($id);
         } else {
@@ -290,12 +285,23 @@ final class UpdateInvoiceAction
             'invoice_type', 'payment_method', 'note_above_items', 'note_below_items',
             'discount_percent', 'advance_paid_amount', 'reverse_charge',
             'prices_include_vat', 'vat_classification_code', 'income_tax_exempt', 'language',
+            'exchange_rate', 'exchange_rate_date',
         ];
 
         $changed = [];
         foreach ($columns as $col) {
+            $o = $old[$col] ?? null;
+            $n = $new[$col] ?? null;
+            if ($col === 'exchange_rate') {
+                // DECIMAL vs float: porovnej numericky, ať „25.000000" ≠ „25" nehlásí falešnou změnu.
+                if (($o === null || $o === '') !== ($n === null || $n === '')
+                    || (is_numeric($o) && is_numeric($n) && abs((float) $o - (float) $n) > 1e-9)) {
+                    $changed[] = $col;
+                }
+                continue;
+            }
             // String cast sjednotí int/float/null/bool porovnání napříč PDO casty.
-            if ((string) ($old[$col] ?? '') !== (string) ($new[$col] ?? '')) {
+            if ((string) ($o ?? '') !== (string) ($n ?? '')) {
                 $changed[] = preg_replace('/_id$/', '', $col); // client_id → client
             }
         }
