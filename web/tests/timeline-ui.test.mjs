@@ -5,7 +5,7 @@ import test from 'node:test'
 const {
   addDays, presetRange, matchingPreset, matchesStatus, filterItems, countByCategory, buildRows, dateFormatters,
   statusOf, coveredByOrder, textParams, formatParams, safeLink, isYmd, TIMELINE_CATEGORIES, STANDING_ORDER_TYPES,
-  linkTarget,
+  STANDING_ORDER_PAYS_FOR, linkTarget,
 } = await import('../src/utils/timeline.ts')
 
 const root = new URL('../src/', import.meta.url)
@@ -284,6 +284,8 @@ test('the page opens the regular payments and shows the estimates of the years w
     assert.match(modal, new RegExp(`data-testid="${id}"`), id)
   }
   assert.match(modal, /v-for="type in STANDING_ORDER_TYPES"/)
+  assert.match(modal, /v-for="month in STANDING_ORDER_PAYS_FOR"/, 'the month an order pays for')
+  assert.match(modal, /pays_for: 'current'/, 'a new order pays the current month')
   assert.match(modal, /day < 1 \|\| day > 31/)
 })
 
@@ -307,6 +309,7 @@ test('the standing order types and the settings have a Czech and an English text
   const [cs, en] = await Promise.all([readJson('i18n/cs.json'), readJson('i18n/en.json')])
   for (const catalogue of [cs, en]) {
     assert.deepEqual(Object.keys(catalogue.timeline.order_types).sort(), [...STANDING_ORDER_TYPES].sort())
+    assert.deepEqual(Object.keys(catalogue.timeline.order_pays_for_options), [...STANDING_ORDER_PAYS_FOR])
     assert.ok(catalogue.timeline.item.invoicing.what_month_end && catalogue.timeline.item.invoicing.what_working_day_n)
   }
   assert.deepEqual(

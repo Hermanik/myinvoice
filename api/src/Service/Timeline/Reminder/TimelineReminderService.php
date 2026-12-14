@@ -126,8 +126,7 @@ final class TimelineReminderService
         $digest['subject'] = (TimelineTexts::locale($user['locale']) === 'en' ? '[Test] ' : '[Zkouška] ') . $digest['subject'];
         $this->send($user, $digest, $this->supplierNames()[$supplierId] ?? '', $today);
 
-        $listed = array_merge(...array_column($digest['sections'], 'items'));
-        return ['to' => $user['email'], 'subject' => $digest['subject'], 'items' => count(array_unique(array_column($listed, 'key')))];
+        return ['to' => $user['email'], 'subject' => $digest['subject'], 'items' => array_sum(array_map('count', array_column($digest['sections'], 'items')))];
     }
 
     /**

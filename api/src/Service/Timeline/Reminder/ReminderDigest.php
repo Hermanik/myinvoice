@@ -29,6 +29,8 @@ final class ReminderDigest
     ) {}
 
     /**
+     * Every item is listed once: the weekly overview leaves out what one of the sections above already announces.
+     *
      * @param list<array{stage: string, item: array<string,mixed>}> $pending items to announce ({@see ReminderStages::pending()})
      * @param list<array<string,mixed>> $weekly items of the weekly overview, empty when it is not part of this e-mail
      * @param string|null $supplierName shown when the user reads more than one supplier
@@ -48,8 +50,9 @@ final class ReminderDigest
             $announced[$p['item']['key']] = true;
         }
         foreach ($weekly as $item) {
-            // An item already listed above is repeated as one line only.
-            $bySection['weekly'][] = ['short' => isset($announced[$item['key']])] + $this->item($item, $locale, $supplierId);
+            if (!isset($announced[$item['key']])) {
+                $bySection['weekly'][] = $this->item($item, $locale, $supplierId);
+            }
         }
 
         $sections = [];
@@ -74,10 +77,7 @@ final class ReminderDigest
     private function subject(array $bySection, string $locale, ?string $supplierName): string
     {
         $overdue = count($bySection['overdue']);
-        $open = [];
-        foreach ([...$bySection['today'], ...$bySection['soon'], ...$bySection['weekly']] as $item) {
-            $open[$item['key']] ??= $item;
-        }
+        $open = [...$bySection['today'], ...$bySection['soon'], ...$bySection['weekly']];
         usort($open, static fn (array $a, array $b): int => $a['due_date'] <=> $b['due_date']);
 
         $en = $locale === 'en';
@@ -122,7 +122,6 @@ final class ReminderDigest
             'estimated' => (bool) $item['amount_estimated'],
             'legal'     => $item['legal'],
             'link'      => $this->link(['item' => $item['key'], 'date' => $item['due_date'], 'supplier' => $supplierId]),
-            'short'     => false,
         ];
     }
 

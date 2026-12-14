@@ -8,11 +8,13 @@ use MyInvoice\Service\Export\ExportFilename;
 use MyInvoice\Service\Report\CzechWorkingDays;
 
 /**
- * Recognises messages from the tax administration (finanční úřad, Specializovaný finanční úřad, GFŘ, OFŘ) and, for
- * the one document type the application can explain with confidence, derives the statutory deadline hints.
+ * Recognises messages from the tax administration (finanční úřad and its territorial workplaces, Specializovaný
+ * finanční úřad, GFŘ, OFŘ) and, for the one document type the application can explain with confidence, derives the
+ * statutory deadline hints.
  *
  * The sender name in an ISDS envelope is filled in by ISDS from the box register, the sender cannot choose it, so a
- * name match is as reliable as the box ID.
+ * name match is as reliable as the box ID. A territorial workplace is registered as
+ * "Územní pracoviště v Opavě (Finanční úřad pro Moravskoslezský kraj)".
  */
 final class TaxOfficeMessageClassifier
 {
@@ -28,7 +30,7 @@ final class TaxOfficeMessageClassifier
     {
         $isTaxOffice = TaxOfficeCodebook::isTaxOfficeBox($message['sender_box_id'] ?? null)
             || preg_match(
-                '/^(specializovany financni urad|financni urad\b|financni sprava\b|generalni financni reditelstvi|odvolaci financni reditelstvi)/',
+                '/^(specializovany financni urad|financni urad\b|financni sprava\b|generalni financni reditelstvi|odvolaci financni reditelstvi|uzemni pracoviste\b[^(]*\(financni urad\b)/',
                 self::fold((string) ($message['sender_name'] ?? '')),
             ) === 1;
         if (!$isTaxOffice) {

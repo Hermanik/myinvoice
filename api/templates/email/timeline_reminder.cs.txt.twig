@@ -15,14 +15,12 @@ Právě teď nic nevyžaduje pozornost.
 {% for item in section.items %}
 
 {{ item.date }} — {{ item.title|raw }}
-{% if item.short %}{% if item.amount %}Částka: {{ item.amount }}{% if item.estimated %} (odhad){% endif %}
-
-{% endif %}{% else %}{% if item.what %}Co udělat: {{ item.what|raw }}
+{% if item.what %}Co udělat: {{ item.what|raw }}
 {% endif %}{% if item.warning %}Pozor: {{ item.warning|raw }}
 {% endif %}{% if item.amount %}Částka: {{ item.amount }}{% if item.estimated %} (odhad){% endif %}
 
 {% endif %}{% if item.legal %}Právní základ: {{ item.legal|raw }}
-{% endif %}{% endif %}{{ item.link|raw }}
+{% endif %}{{ item.link|raw }}
 {% endfor %}
 {% endfor %}
 

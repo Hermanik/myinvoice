@@ -5542,6 +5542,12 @@
     "order_amount": "Amount (CZK)",
     "order_day": "Day of the month",
     "order_day_hint": "In a shorter month the payment is made on the last day of the month.",
+    "order_pays_for": "Pays",
+    "order_pays_for_options": {
+      "current": "for the current month",
+      "previous": "for the previous month"
+    },
+    "order_pays_for_hint": "For the monthly advances: the advance for January paid on 5 January is for the current month, paid on 5 February for the previous one. A payment after the due date does not cover the advance.",
     "order_from": "Valid from",
     "order_to": "Valid to (optional)",
     "order_note": "Note",

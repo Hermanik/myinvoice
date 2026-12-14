@@ -17,12 +17,12 @@ final class TaxConstantsTest extends TestCase
     {
         $c = TaxConstants::forYear(2025);
         self::assertSame(104592, $c['pausal_annual']['band1']);  // 12× 8 716
-        self::assertSame(1676052, $c['tax_high_threshold']);     // 36× prům. mzda 46 557
+        self::assertSame(1676052, $c['tax_high_threshold']);     // 36 × average wage 46 557
         self::assertSame(0.55, $c['social_assessment_pct']);
-        self::assertSame(0.50, $c['health_assessment_pct']);     // ← zdravotní 50 %, ne 55 %
+        self::assertSame(0.50, $c['health_assessment_pct']);     // <- health 50 %, not 55 %
         self::assertSame(195540, $c['social_min_base_main']);    // 35 % × 46 557 × 12
         self::assertSame(61476, $c['social_min_base_secondary']);
-        self::assertSame(111736, $c['social_secondary_participation_threshold']); // rozhodná částka vedlejší SVČ (ČSSZ)
+        self::assertSame(111736, $c['social_secondary_participation_threshold']); // decisive amount of a secondary activity (ČSSZ)
         self::assertSame(279342, $c['health_min_base']);         // 50 % × 46 557 × 12
         self::assertSame([15204, 22320, 27840], $c['child_credits']);
     }
@@ -30,15 +30,15 @@ final class TaxConstantsTest extends TestCase
     public function testVerified2026Values(): void
     {
         $c = TaxConstants::forYear(2026);
-        // 6× 9 984 (led–čvn) + 6× 9 162 (čvc–pro, novela od 1. 7. 2026), NE 12× 9 984
-        self::assertSame(114876, $c['pausal_annual']['band1']);
-        self::assertSame(200940, $c['pausal_annual']['band2']);  // 12× 16 745 — beze změny
-        self::assertSame(325668, $c['pausal_annual']['band3']);  // 12× 27 139 — beze změny
-        self::assertSame(1762812, $c['tax_high_threshold']);     // 36× prům. mzda 48 967
+        // 12 × 9 162: Act 90/2026 Sb., art. II point 4, lowered band 1 back to January (not 12 × 9 984, not 6 + 6)
+        self::assertSame(109944, $c['pausal_annual']['band1']);
+        self::assertSame(200940, $c['pausal_annual']['band2']);  // 12 × 16 745, unchanged
+        self::assertSame(325668, $c['pausal_annual']['band3']);  // 12 × 27 139, unchanged
+        self::assertSame(1762812, $c['tax_high_threshold']);     // 36 × average wage 48 967
         self::assertSame(0.50, $c['health_assessment_pct']);
         self::assertSame(205668, $c['social_min_base_main']);    // 35 % × 48 967, rounded up, × 12 (Act 90/2026 Sb.)
         self::assertSame(64644, $c['social_min_base_secondary']);
-        self::assertSame(117521, $c['social_secondary_participation_threshold']); // rozhodná částka vedlejší SVČ 2026 (ČSSZ)
+        self::assertSame(117521, $c['social_secondary_participation_threshold']); // decisive amount of a secondary activity 2026 (ČSSZ)
         self::assertSame(293802, $c['health_min_base']);         // 50 % × 48 967 × 12
     }
 
@@ -85,21 +85,18 @@ final class TaxConstantsTest extends TestCase
     }
 
     /**
-     * Měsíční záloha paušální daně se může změnit uprostřed roku, roční částka je
-     * proto vždy dopočítaná z rozvrhu — nikdy uložený skalár.
+     * The monthly flat-tax advance can change in the middle of a year, so the annual amount is always derived from
+     * the schedule, never a stored scalar.
      */
     public function testPausalScheduleDrivesAnnualAmount(): void
     {
         $c = TaxConstants::forYear(2026);
         self::assertSame(
-            [
-                ['from' => '2026-01-01', 'band1' => 9984, 'band2' => 16745, 'band3' => 27139],
-                ['from' => '2026-07-01', 'band1' => 9162, 'band2' => 16745, 'band3' => 27139],
-            ],
+            [['from' => '2026-01-01', 'band1' => 9162, 'band2' => 16745, 'band3' => 27139]],
             $c['pausal_monthly']
         );
 
-        // 2025: jediná sazba celý rok.
+        // 2025: a single rate all year.
         self::assertSame(
             [['from' => '2025-01-01', 'band1' => 8716, 'band2' => 16745, 'band3' => 27139]],
             TaxConstants::forYear(2025)['pausal_monthly']
@@ -128,8 +125,8 @@ final class TaxConstantsTest extends TestCase
     }
 
     /**
-     * Legacy override (starší verze aplikace ukládala jen roční částky) si roční
-     * hodnotu ponechá doslova — dělení dvanácti nemusí vyjít na koruny.
+     * A legacy override (older versions of the application stored only the annual amounts) keeps its annual value
+     * literally: dividing by twelve need not come out in whole crowns.
      */
     public function testLegacyAnnualOnlyOverrideKeepsItsAmount(): void
     {

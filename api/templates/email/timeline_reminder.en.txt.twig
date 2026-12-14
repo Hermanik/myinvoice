@@ -15,14 +15,12 @@ Nothing needs your attention right now.
 {% for item in section.items %}
 
 {{ item.date }} — {{ item.title|raw }}
-{% if item.short %}{% if item.amount %}Amount: {{ item.amount }}{% if item.estimated %} (estimate){% endif %}
-
-{% endif %}{% else %}{% if item.what %}What to do: {{ item.what|raw }}
+{% if item.what %}What to do: {{ item.what|raw }}
 {% endif %}{% if item.warning %}Note: {{ item.warning|raw }}
 {% endif %}{% if item.amount %}Amount: {{ item.amount }}{% if item.estimated %} (estimate){% endif %}
 
 {% endif %}{% if item.legal %}Legal basis: {{ item.legal|raw }}
-{% endif %}{% endif %}{{ item.link|raw }}
+{% endif %}{{ item.link|raw }}
 {% endfor %}
 {% endfor %}
 

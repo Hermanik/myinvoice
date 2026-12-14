@@ -5551,6 +5551,12 @@
     "order_amount": "Částka (Kč)",
     "order_day": "Den v měsíci",
     "order_day_hint": "V kratším měsíci se platí poslední den měsíce.",
+    "order_pays_for": "Platí",
+    "order_pays_for_options": {
+      "current": "za běžný měsíc",
+      "previous": "za předchozí měsíc"
+    },
+    "order_pays_for_hint": "U měsíčních záloh: záloha za leden placená 5. ledna je za běžný měsíc, placená 5. února za předchozí. Platba po splatnosti zálohu nepokryje.",
     "order_from": "Platí od",
     "order_to": "Platí do (volitelné)",
     "order_note": "Poznámka",

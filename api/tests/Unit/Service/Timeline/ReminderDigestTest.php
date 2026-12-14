@@ -86,14 +86,16 @@ final class ReminderDigestTest extends TestCase
             'params' => ['period' => '2099-11', 'year' => 2099, 'month' => 11], 'amount' => 3306.0, 'amount_estimated' => true,
             'notes' => ['advance_minimum', 'non_working_day'],
         ]);
+        $later = self::pausal('pausal:2100-01', '2100-01-20');
         $mail = $this->digest->compose(
             [['stage' => ReminderStages::WINDOW, 'item' => $pausal], ['stage' => ReminderStages::OVERDUE, 'item' => $insurance]],
-            [$pausal],
+            [$pausal, $later],
             'cs',
             3,
         );
 
         self::assertSame(['Po termínu', 'Blíží se', 'Tento a příští týden'], array_column($mail['sections'], 'title'));
+        self::assertSame(['pausal:2100-01'], array_column($mail['sections'][2]['items'], 'key'), 'listed above, so not again in the overview');
         $overdue = $mail['sections'][0]['items'][0];
         self::assertSame('Záloha na zdravotní pojištění za listopad 2099', $overdue['title']);
         self::assertSame('úterý 08. 12. 2099', $overdue['date']);
@@ -105,8 +107,6 @@ final class ReminderDigestTest extends TestCase
             $mail['sections'][1]['items'][0]['link'],
         );
         self::assertSame('§ 7a ZDP', $mail['sections'][1]['items'][0]['legal']);
-        self::assertFalse($mail['sections'][1]['items'][0]['short']);
-        self::assertTrue($mail['sections'][2]['items'][0]['short'], 'listed above, so one line in the overview');
         self::assertSame('https://faktury.example.test/timeline?supplier=3', $mail['timelineLink']);
     }
 
@@ -125,8 +125,10 @@ final class ReminderDigestTest extends TestCase
             'Harmonogram (Firma): 1 po termínu, 1 úkol – nejbližší 21. 12. Záloha na paušální daň za prosinec 2099',
             $this->digest->compose([$overdue, $window], [], 'cs', 1, 'Firma')['subject'],
         );
-        // The weekly overview does not count an item twice.
-        self::assertStringStartsWith('Harmonogram: 1 úkol –', $this->digest->compose([$window], [self::pausal()], 'cs', 1)['subject']);
+        // An item announced above is left out of the weekly overview, so the subject counts it once.
+        $once = $this->digest->compose([$window], [self::pausal()], 'cs', 1);
+        self::assertStringStartsWith('Harmonogram: 1 úkol –', $once['subject']);
+        self::assertSame(['Blíží se'], array_column($once['sections'], 'title'), 'nothing left for the overview');
         $five = array_map(static fn (int $i): array => self::pausal("k:$i"), range(1, 5));
         self::assertStringStartsWith('Harmonogram: 5 úkolů –', $this->digest->compose([], $five, 'cs', 1)['subject']);
         self::assertSame(

@@ -149,7 +149,7 @@ final class ObligationTimelineRepository
     /**
      * Standing orders of the supplier, oldest first.
      *
-     * @return list<array{id:int, type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string, note:?string}>
+     * @return list<array{id:int, type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string, note:?string}>
      */
     public function standingOrders(int $supplierId): array
     {
@@ -170,23 +170,23 @@ final class ObligationTimelineRepository
         return $row === false ? null : $this->castOrder($row);
     }
 
-    /** @param array{type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string, note:?string} $data */
+    /** @param array{type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string, note:?string} $data */
     public function createStandingOrder(int $supplierId, array $data, ?int $userId): int
     {
         $pdo = $this->db->pdo();
         $pdo->prepare(
-            'INSERT INTO timeline_standing_orders (supplier_id, type, amount, day_of_month, valid_from, valid_to, note, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO timeline_standing_orders (supplier_id, type, amount, day_of_month, pays_for, valid_from, valid_to, note, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([$supplierId, ...self::orderValues($data), $userId]);
         return (int) $pdo->lastInsertId();
     }
 
-    /** @param array{type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string, note:?string} $data */
+    /** @param array{type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string, note:?string} $data */
     public function updateStandingOrder(int $supplierId, int $id, array $data): void
     {
         $this->db->pdo()->prepare(
             'UPDATE timeline_standing_orders
-                SET type = ?, amount = ?, day_of_month = ?, valid_from = ?, valid_to = ?, note = ?
+                SET type = ?, amount = ?, day_of_month = ?, pays_for = ?, valid_from = ?, valid_to = ?, note = ?
               WHERE id = ? AND supplier_id = ?'
         )->execute([...self::orderValues($data), $id, $supplierId]);
     }
@@ -243,17 +243,17 @@ final class ObligationTimelineRepository
                                 LEFT JOIN users u ON u.id = c.done_by';
 
     /**
-     * @param array{type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string, note:?string} $data
+     * @param array{type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string, note:?string} $data
      * @return list<string|float|int|null> in the order of the columns of the statements above
      */
     private static function orderValues(array $data): array
     {
-        return [$data['type'], $data['amount'], $data['day_of_month'], $data['valid_from'], $data['valid_to'], $data['note']];
+        return [$data['type'], $data['amount'], $data['day_of_month'], $data['pays_for'], $data['valid_from'], $data['valid_to'], $data['note']];
     }
 
-    private const ORDER_SELECT = 'SELECT id, type, amount, day_of_month, valid_from, valid_to, note FROM timeline_standing_orders';
+    private const ORDER_SELECT = 'SELECT id, type, amount, day_of_month, pays_for, valid_from, valid_to, note FROM timeline_standing_orders';
 
-    /** @param array<string,mixed> $r @return array{id:int, type:string, amount:float, day_of_month:int, valid_from:string, valid_to:?string, note:?string} */
+    /** @param array<string,mixed> $r @return array{id:int, type:string, amount:float, day_of_month:int, pays_for:string, valid_from:string, valid_to:?string, note:?string} */
     private function castOrder(array $r): array
     {
         return [
@@ -261,6 +261,7 @@ final class ObligationTimelineRepository
             'type'         => (string) $r['type'],
             'amount'       => (float) $r['amount'],
             'day_of_month' => (int) $r['day_of_month'],
+            'pays_for'     => (string) $r['pays_for'],
             'valid_from'   => (string) $r['valid_from'],
             'valid_to'     => $r['valid_to'] !== null ? (string) $r['valid_to'] : null,
             'note'         => $r['note'] !== null ? (string) $r['note'] : null,

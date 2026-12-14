@@ -14,11 +14,6 @@
 {% for section in sections %}
 <h2 style="margin:24px 0 8px;font-size:16px;font-weight:600;color:{% if section.code == 'overdue' %}#B91C1C{% else %}#15131D{% endif %};">{{ section.title }}</h2>
   {% for item in section.items %}
-    {% if item.short %}
-<p style="margin:0 0 6px;font-size:14px;">
-  {{ item.date }} — <a href="{{ item.link }}" style="color:{{ accent }};text-decoration:none;">{{ item.title }}</a>{% if item.amount %} · {{ item.amount }}{% if item.estimated %} (odhad){% endif %}{% endif %}
-</p>
-    {% else %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;border:1px solid #E7E3EE;border-radius:8px;border-collapse:separate;">
   <tr>
     <td style="padding:12px 16px;">
@@ -32,7 +27,6 @@
     </td>
   </tr>
 </table>
-    {% endif %}
   {% endfor %}
 {% endfor %}
 

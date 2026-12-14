@@ -16,6 +16,22 @@ final class TaxOfficeCodebookTest extends TestCase
             self::assertTrue(DataboxId::isValid($office['box_id']), "c_ufo {$cUfo} ({$office['name']}): {$office['box_id']} fails the Luhn mod 32 check");
         }
         self::assertTrue(DataboxId::isValid('p9iwj4f'), 'GFR box');
+        foreach (TaxOfficeCodebook::territorialWorkplaces() as $number => $workplace) {
+            self::assertTrue(DataboxId::isValid($workplace['box_id']), "{$number} ({$workplace['name']}): {$workplace['box_id']} fails the Luhn mod 32 check");
+        }
+    }
+
+    public function testTerritorialWorkplacesBelongToTheirOffice(): void
+    {
+        $workplaces = TaxOfficeCodebook::territorialWorkplaces();
+        self::assertCount(98, $workplaces);
+        self::assertCount(count($workplaces), array_unique(array_column($workplaces, 'box_id')), 'no box ID is shared by two workplaces');
+        self::assertSame([], array_intersect(array_column($workplaces, 'box_id'), array_column(TaxOfficeCodebook::all(), 'box_id')));
+        foreach ($workplaces as $workplace) {
+            self::assertMatchesRegularExpression('/^Územní pracoviště .+ \((Finanční úřad pro .+)\)$/u', $workplace['name']);
+        }
+        self::assertSame('Územní pracoviště v Opavě (Finanční úřad pro Moravskoslezský kraj)', $workplaces[3216]['name']);
+        self::assertSame('Územní pracoviště pro Prahu 1 (Finanční úřad pro hlavní město Prahu)', $workplaces[2001]['name']);
     }
 
     public function testCoversAllRegionalOfficesAndTheSpecialisedOffice(): void
@@ -52,6 +68,8 @@ final class TaxOfficeCodebookTest extends TestCase
         self::assertTrue(TaxOfficeCodebook::isTaxOfficeBox('7nyn2d9'));
         self::assertTrue(TaxOfficeCodebook::isTaxOfficeBox('7NYN2D9'));
         self::assertTrue(TaxOfficeCodebook::isTaxOfficeBox('p9iwj4f'));
+        self::assertTrue(TaxOfficeCodebook::isTaxOfficeBox('uu3n6vx'), 'a territorial workplace');
+        self::assertSame('Územní pracoviště v Opavě (Finanční úřad pro Moravskoslezský kraj)', TaxOfficeCodebook::nameForBox('UU3N6VX'));
         self::assertFalse(TaxOfficeCodebook::isTaxOfficeBox('tpbxbx7'));
         self::assertFalse(TaxOfficeCodebook::isTaxOfficeBox(null));
     }
