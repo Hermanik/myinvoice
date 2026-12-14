@@ -252,6 +252,22 @@ final class TimelineReminderTest extends TestCase
         self::assertSame([], $this->announced($this->run_('2099-03-05'), $with));
     }
 
+    public function testOnMondayAnItemIsListedOnlyOnce(): void
+    {
+        $user = $this->user('admin', lead: 7);
+        $this->custom('po', '2099-02-27');
+        $this->custom('dnes', '2099-03-02');
+        $this->custom('zitra', '2099-03-03');
+        $this->custom('za7', '2099-03-09');
+        $this->custom('za9', '2099-03-11');
+
+        // Each item once, in its stage; the overview keeps only what is not announced above.
+        self::assertSame(
+            ['overdue po', 'today dnes', 'tomorrow zitra', 'weekly za9', 'window za7'],
+            $this->announced($this->run_(self::MONDAY, dryRun: true), $user),
+        );
+    }
+
     public function testStandingOrderCoveredPaymentsAreNotReminded(): void
     {
         $user = $this->user('admin', weekly: false);
