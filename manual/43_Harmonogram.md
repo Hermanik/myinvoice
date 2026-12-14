@@ -138,8 +138,9 @@ profil roku není uložený (jen u letošního roku), počítá se s 60% výdajo
 odpočtů a odhad to říká.
 
 **Započtené zálohy**: u roku, který ztratil paušální režim, součet měsíčních paušálních
-záloh roku podle pásma a podle sazby platné v daném měsíci (u 1. pásma 2026 je to 9 984 Kč
-do června a 9 162 Kč od 1. 7.). Záloha se rozloží na tři části:
+záloh roku podle pásma a podle sazby platné v daném měsíci (u 1. pásma 2026 je to 9 162 Kč
+za všech dvanáct měsíců, zákon 90/2026 Sb. snížil 9 984 Kč zpětně od ledna). Záloha se
+rozloží na tři části:
 
 | Část | Výpočet |
 |---|---|
@@ -210,8 +211,8 @@ začátkem platnosti.
 - Den platby **teprve přijde** → položka je **Nadcházející** s poznámkou „Zaplatí trvalý
   příkaz …".
 - **Částka příkazu je vyšší** než splatná záloha → poznámka s **přeplatkem** za měsíc
-  (započte se, nebo si ho lze nechat vrátit). Například příkaz 9 984 Kč na paušální daň od
-  července 2026, kdy je 1. pásmo 9 162 Kč, dává přeplatek 822 Kč měsíčně.
+  (započte se, nebo si ho lze nechat vrátit). Například příkaz 9 984 Kč na paušální daň
+  v roce 2026, kdy je 1. pásmo 9 162 Kč, dává přeplatek 822 Kč měsíčně, za celý rok 9 864 Kč.
 - **Částka příkazu je nižší** než splatná záloha → upozornění na **nedoplatek** za měsíc.
 
 U roku, který ztratil paušální režim, blok odhadu navíc ukáže, kolik jsi trvalým příkazem

@@ -13,8 +13,9 @@ namespace MyInvoice\Service\Tax;
  *
  * 2025 and 2026 verified in 2026-07 against Finanční správa / ČSSZ / VZP, 2027 and the 2026 pension minimum in 2026-12
  * against the statutes:
- *  - flat tax (paušální daň) 2025 8 716/16 745/27 139 CZK per month; 2026 9 984/16 745/27 139 until June, band 1 is
- *    9 162 from 1. 7. 2026; 2027 9 661/16 745/27 139 (only the pension part of band 1 follows the OSVČ minimum)
+ *  - flat tax (paušální daň) 2025 8 716/16 745/27 139 CZK per month; 2026 9 162/16 745/27 139 (band 1 lowered from
+ *    9 984 back to January by Act 90/2026 Sb.); 2027 9 661/16 745/27 139 (only the pension part of band 1 follows
+ *    the OSVČ minimum)
  *  - average wage 2025 46 557 CZK, 2026 48 967 CZK, 2027 51 663 CZK; the 23 % threshold is 36 times that
  *  - assessment base: social 55 % of the profit, health 50 % of the profit (§ 7)
  *  - minimum yearly assessment base: social, main activity 35 % of the average wage × 12 (2025, 2026 and 2027;
@@ -23,12 +24,11 @@ namespace MyInvoice\Service\Tax;
 final class TaxConstants
 {
     /**
-     * Konstanty pro daný rok; neznámý rok spadne na nejbližší předchozí známý
-     * (budoucí roky tak dostanou poslední ověřené hodnoty, ne natvrdo zadrátovaný
-     * rok), rok před začátkem tabulky na nejstarší známý.
+     * Constants of the year; an unknown year falls back to the closest earlier known one (future years get the last
+     * verified values, not a hard-wired year), a year before the table to the oldest known one.
      *
-     * `pausal_annual` se dopočítá z rozvrhu měsíčních záloh pro POŽADOVANÝ rok
-     * ({@see PausalSchedule}) — u fallbacku tím vyjde „poslední platná sazba × 12".
+     * `pausal_annual` is derived from the schedule of monthly advances for the REQUESTED year ({@see PausalSchedule}),
+     * so a fallback year comes out as "the last valid advance × 12".
      * @return array<string, mixed>
      */
     public static function forYear(int $year): array
@@ -42,9 +42,8 @@ final class TaxConstants
     }
 
     /**
-     * Doplní odvozené klíče (dnes jen `pausal_annual` z `pausal_monthly`).
-     * Voláno i repository po sloučení s DB override, aby uložená roční částka
-     * nemohla přebít měsíční rozvrh.
+     * Adds the derived keys (today only `pausal_annual` from `pausal_monthly`). The repository calls it too after
+     * merging the DB override, so a stored annual amount cannot override the monthly schedule.
      *
      * @param array<string, mixed> $constants
      * @return array<string, mixed>
@@ -53,14 +52,14 @@ final class TaxConstants
     {
         $segments = PausalSchedule::normalize($constants['pausal_monthly'] ?? []);
         if ($segments === []) {
-            // Legacy override bez rozvrhu: roční částku ber doslova, měsíční
-            // hodnoty jen dopočti pro zobrazení.
+            // Legacy override without a schedule: the annual amount is taken literally, the monthly values are only
+            // derived for display.
             $constants['pausal_monthly'] = PausalSchedule::fromAnnual($year, $constants['pausal_annual'] ?? []);
             return $constants;
         }
-        // Rozvrh se ukotví k požadovanému roku: segmenty z jiného roku (fallback na
-        // poslední známý rok) se srazí na jedinou sazbu platnou k 1. 1. — pro budoucí
-        // rok platí poslední známá záloha celý rok, ne zopakovaný schod uprostřed roku.
+        // The schedule is anchored to the requested year: segments of another year (fallback to the last known year)
+        // collapse into the single advance valid on 1 January, so a future year pays the last known advance all year,
+        // not a repeated mid-year step.
         $anchored = [['from' => sprintf('%04d-01-01', $year)] + PausalSchedule::monthlyAt($year, 1, $segments)];
         foreach ($segments as $seg) {
             if (substr((string) $seg['from'], 0, 4) === (string) $year) {
@@ -82,61 +81,60 @@ final class TaxConstants
     private const TABLE = [
         2025 => [
             'year' => 2025,
-            // Paušální daň — měsíční záloha dle pásma; segment platí od `from`,
-            // dokud ho nevystřídá další. Roční částka (`pausal_annual`) je odvozená.
+            // Flat tax: the monthly advance per band; a segment applies from `from` until the next one replaces it.
+            // The annual amount (`pausal_annual`) is derived.
             'pausal_monthly' => [
                 ['from' => '2025-01-01', 'band1' => 8716, 'band2' => 16745, 'band3' => 27139],
             ],
-            // Stropy pásem dle příjmu × výdajového paušálu (§7a ZDP).
-            // Klíč = sazba výdajového paušálu; hodnota = strop pro [band1, band2, band3].
-            // Pozn.: SummaryAction::FLAT_TAX_BANDS drží zjednodušenou (činnost-neutrální)
-            // variantu týchž stropů; sjednotit dashboard na tento zdroj je follow-up.
+            // Band ceilings by income × flat-rate expense percentage (§ 7a ZDP).
+            // Key = flat-rate expense percentage; value = ceiling for [band1, band2, band3].
+            // Note: SummaryAction::FLAT_TAX_BANDS keeps a simplified (activity-neutral) variant of the same ceilings;
+            // moving the dashboard onto this source is a follow-up.
             'band_ceilings' => [
                 30 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
                 40 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
                 60 => ['band1' => 1500000, 'band2' => 2000000, 'band3' => 2000000],
                 80 => ['band1' => 2000000, 'band2' => 2000000, 'band3' => 2000000],
             ],
-            // Slevy a zvýhodnění
+            // Tax credits and child benefits
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
-            'child_credits'   => [15204, 22320, 27840], // 1., 2., 3.+ dítě (3.+ se opakuje)
-            // Daň z příjmu
+            'child_credits'   => [15204, 22320, 27840], // 1st, 2nd, 3rd+ child (3rd+ repeats)
+            // Income tax
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
-            'tax_high_threshold'  => 1676052, // 36× průměrné mzdy 2025 (46 557)
-            // Pojistné — sazby a vyměřovací základy (% ze zisku §7)
+            'tax_high_threshold'  => 1676052, // 36 × average wage 2025 (46 557)
+            // Insurance: rates and assessment bases (% of the § 7 profit)
             'social_rate'         => 0.292,
             'health_rate'         => 0.135,
-            'social_assessment_pct' => 0.55, // sociální: 55 % zisku
-            'health_assessment_pct' => 0.50, // zdravotní: 50 % zisku
+            'social_assessment_pct' => 0.55, // social: 55 % of the profit
+            'health_assessment_pct' => 0.50, // health: 50 % of the profit
             'social_min_base_main'      => 195540, // 35 % × 46 557 × 12
-            'social_min_base_secondary' => 61476,  // min. roční zákl. vedlejší činnost
-            // Rozhodná částka (daňový základ / zisk) pro povinnou účast na důchodovém
-            // pojištění u vedlejší SVČ — pod ní se sociální pojištění neplatí (ČSSZ).
+            'social_min_base_secondary' => 61476,  // minimum yearly base, secondary activity
+            // Decisive amount (tax base / profit) for mandatory pension insurance of a secondary activity: below it no
+            // social insurance is paid (ČSSZ).
             'social_secondary_participation_threshold' => 111736, // 2025
             'health_min_base'           => 279342, // 50 % × 46 557 × 12
-            // Výdajové paušály — strop uplatnitelných výdajů dle sazby
+            // Flat-rate expenses: cap of the claimable expenses per percentage
             'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],
-            // Odpočty — stropy
+            // Deductions: caps
             'mortgage_cap' => 150000,
             'pension_cap'  => 48000,
-            // DPH — platí pro VŠECHNY plátce (nejen OSVČ)
+            // VAT: applies to ALL payers (not only the self-employed)
             'vat_limit_low'  => 2000000,
             'vat_limit_high' => 2536500,
-            'vat_rate_standard' => 21.0,  // základní sazba § 47 ZDPH
-            'vat_rate_reduced'  => 12.0,  // snížená sazba (od 2024 jednotná 12 %)
-            'kh_item_threshold' => 10000, // limit KH: nad → A.4/B.2 jednotlivě, do → A.5/B.3 sumace
+            'vat_rate_standard' => 21.0,  // standard rate, § 47 ZDPH
+            'vat_rate_reduced'  => 12.0,  // reduced rate (a single 12 % since 2024)
+            'kh_item_threshold' => 10000, // control statement limit: above -> A.4/B.2 one by one, up to it -> A.5/B.3 in total
         ],
         2026 => [
             'year' => 2026,
-            // The band 1 advance drops from 9 984 to 9 162 CZK from 1. 7. 2026 (Act 90/2026 Sb. on the OSVČ minimum),
-            // so the schedule adds up to 6 × 9 984 + 6 × 9 162 = 114 876 CZK, not 12 × 9 984. These are the amounts
-            // payable at the time: the Act applies the lower pension advance from 1. 1. 2026, the difference of the
-            // first half-year is an overpayment the taxpayer gets back or offsets, which the schedule does not model.
+            // Band 1 is 9 162 CZK for the whole year, 12 × 9 162 = 109 944 CZK. Act 90/2026 Sb. (in force since
+            // 1. 7. 2026) lowered the OSVČ pension minimum, and its art. II point 4 sets the pension advances of the
+            // flat-tax regime by the new wording "za období od 1. ledna 2026". The 9 984 CZK announced for 2026 and paid
+            // until June is therefore an overpayment of 822 CZK a month, which the timeline shows on a standing order.
             'pausal_monthly' => [
-                ['from' => '2026-01-01', 'band1' => 9984, 'band2' => 16745, 'band3' => 27139],
-                ['from' => '2026-07-01', 'band1' => 9162, 'band2' => 16745, 'band3' => 27139],
+                ['from' => '2026-01-01', 'band1' => 9162, 'band2' => 16745, 'band3' => 27139],
             ],
             'band_ceilings' => [
                 30 => ['band1' => 1000000, 'band2' => 1500000, 'band3' => 2000000],
@@ -149,16 +147,17 @@ final class TaxConstants
             'child_credits'   => [15204, 22320, 27840],
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
-            'tax_high_threshold'  => 1762812, // 36× průměrné mzdy 2026 (48 967)
+            'tax_high_threshold'  => 1762812, // 36 × average wage 2026 (48 967)
             'social_rate'         => 0.292,
             'health_rate'         => 0.135,
             'social_assessment_pct' => 0.55,
             'health_assessment_pct' => 0.50,
             // 12 × 17 139 (35 % × 48 967, rounded up). Act 90/2026 Sb., art. II point 5, applies 35 % to the whole
-            // year. The advances for January to June were still payable from 40 % (5 720 CZK a month, art. II point 1);
-            // one yearly base cannot express that, so the minimum monthly advance reads 5 005 CZK for all of 2026.
+            // year. Outside the flat-tax regime the advances for January to June were still payable from 40 %
+            // (5 720 CZK a month, art. II point 1); one yearly base cannot express that, so the minimum monthly
+            // advance reads 5 005 CZK for all of 2026.
             'social_min_base_main'      => 205668,
-            'social_min_base_secondary' => 64644,  // min. roční zákl. vedlejší činnost
+            'social_min_base_secondary' => 64644,  // minimum yearly base, secondary activity
             'social_secondary_participation_threshold' => 117521, // 2026 (ČSSZ)
             'health_min_base'           => 293802, // 50 % × 48 967 × 12
             'expense_caps' => [30 => 600000, 40 => 800000, 60 => 1200000, 80 => 1600000],

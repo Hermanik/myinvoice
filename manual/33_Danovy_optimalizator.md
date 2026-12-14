@@ -28,12 +28,17 @@ Rozpad ukáže cestu **příjem → výdaje → základ → daň → pojistné �
 
 ### Změna měsíční zálohy uprostřed roku
 
-Záloha paušální daně se může změnit i během roku (2026 klesá 1. pásmo od
-1. července z 9 984 na 9 162 Kč). Karta paušálu proto ukazuje **zálohu po
-obdobích**, ne průměr, a roční částka je jejich součtem (2026 v 1. pásmu
-114 876 Kč). Při snížení sazby navíc přibude upozornění s **přeplatkem** za
-měsíce zaplacené vyšší zálohou a s částkou, na kterou lze **snížit nejbližší
-zálohu** — alternativou je požádat si o vrácení až po skončení roku.
+Záloha paušální daně se může změnit i během roku. Karta paušálu proto ukazuje
+**zálohu po obdobích**, ne průměr, a roční částka je jejich součtem. Při snížení
+sazby navíc přibude upozornění s **přeplatkem** za měsíce zaplacené vyšší zálohou
+a s částkou, na kterou lze **snížit nejbližší zálohu** — alternativou je požádat
+si o vrácení až po skončení roku.
+
+Rok 2026 změnu uprostřed roku nemá: zákon 90/2026 Sb. (účinný od 1. 7. 2026)
+snížil 1. pásmo z 9 984 na 9 162 Kč **zpětně od ledna** (čl. II bod 4), takže
+roční částka 1. pásma je 12 × 9 162 = 109 944 Kč. Kdo platil do června 9 984 Kč,
+má přeplatek 822 Kč za každý takový měsíc; harmonogram ho ukáže u trvalého
+příkazu.
 
 Rozvrh záloh je editovatelný v `Nastavení → Číselníky → Daňové konstanty`
 (sekce *Paušální daň*): tlačítkem **přidat změnu sazby** vznikne další období od
