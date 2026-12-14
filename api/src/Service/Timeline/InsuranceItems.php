@@ -15,9 +15,9 @@ use MyInvoice\Service\Report\ReportPeriod;
  *     589/1992 Sb.; health insurance company: § 24 zákona 592/1992 Sb.), moved to a working day. The electronic deadline
  *     of the return is used; with a tax adviser the return is due on 1 July and the statements one month later.
  *   - Surcharge (doplatek): due within 8 days of filing the statement — here counted from the statement deadline.
- *   - Monthly advances: social by the 20th (§ 14a 589/1992), health by the 8th of the month FOLLOWING the month the
- *     advance is for. A date on a weekend or holiday is not moved (the payment has to be credited by the date, so the
- *     item carries a hint to pay on the working day before).
+ *   - Monthly advances: social by the last day of the month the advance is for (§ 14a odst. 1 zákona 589/1992 Sb.),
+ *     health by the 8th of the FOLLOWING month. A date on a weekend or holiday is not moved (the payment has to be
+ *     credited by the date, so the item carries a hint to pay on the working day before).
  *
  * The advance amount is the statutory minimum of the year derived from the tax constants ({@see InsuranceAdvanceAmounts});
  * the real advance follows the last statement, which the application does not know — the item says so. When the
@@ -27,7 +27,6 @@ use MyInvoice\Service\Report\ReportPeriod;
  */
 final class InsuranceItems
 {
-    private const CSSZ_DAY = 20;
     private const HEALTH_DAY = 8;
 
     public function __construct(private readonly InsuranceAdvanceAmounts $amounts) {}
@@ -99,9 +98,8 @@ final class InsuranceItems
      */
     private function advances(int $supplierId, int $year, ?array $statement, string $from, string $to): array
     {
-        // The advance of the last month of the year is due in January of the next one.
-        $firstDue = $year . '-02-' . sprintf('%02d', self::HEALTH_DAY);
-        $lastDue = ($year + 1) . '-01-' . sprintf('%02d', self::CSSZ_DAY);
+        $firstDue = min(array_column(self::advanceDueDates($year, 1), 0));
+        $lastDue = max(array_column(self::advanceDueDates($year, 12), 0));
         if ($lastDue < $from || $firstDue > $to) {
             return [];
         }
@@ -118,17 +116,14 @@ final class InsuranceItems
 
         $items = [];
         for ($month = 1; $month <= 12; $month++) {
-            $due = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
-            $next = $due->modify('first day of next month');
-            $period = $due->format('Y-m');
+            $period = sprintf('%04d-%02d', $year, $month);
             $afterStatement = $statementMonth !== null && $period > $statementMonth;
-            foreach (['social' => [self::CSSZ_DAY, '§ 14a zákona č. 589/1992 Sb.'], 'health' => [self::HEALTH_DAY, 'zákon č. 592/1992 Sb.']] as $kind => [$day, $legal]) {
-                $date = $next->format('Y-m-') . sprintf('%02d', $day);
+            foreach (self::advanceDueDates($year, $month) as $kind => [$date, $legal]) {
                 if ($date < $from || $date > $to) {
                     continue;
                 }
                 $items[] = TimelineItem::make("ins_$kind:$period", "insurance_advance_$kind", 'insurance', $date, [
-                    'start'  => $due->format('Y-m-d'),
+                    'start'  => "$period-01",
                     'params' => ['period' => $period, 'year' => $year, 'month' => $month],
                     'notes'  => [
                         ...($afterStatement ? [['code' => 'advance_from_statement', 'params' => ['base_year' => $year - 1]]] : $yearNotes),
@@ -141,6 +136,20 @@ final class InsuranceItems
             }
         }
         return $items;
+    }
+
+    /**
+     * Due date and legal basis of the advances for a month: social by its last day, health by the 8th of the next one.
+     *
+     * @return array{social: array{0: string, 1: string}, health: array{0: string, 1: string}}
+     */
+    private static function advanceDueDates(int $year, int $month): array
+    {
+        $start = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+        return [
+            'social' => [$start->format('Y-m-t'), '§ 14a zákona č. 589/1992 Sb.'],
+            'health' => [$start->modify('first day of next month')->format('Y-m-') . sprintf('%02d', self::HEALTH_DAY), 'zákon č. 592/1992 Sb.'],
+        ];
     }
 
     /** @return list<string> */

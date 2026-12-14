@@ -191,16 +191,17 @@ final class TimelinePaymentsTest extends TestCase
         self::assertSame('standing_order', $october['done_source']);
         self::assertSame('zaplaceno', $october['mark']['note'], 'the mark stays');
 
-        // 2098 is a regular year of a VAT payer: insurance advances are due on the 20th (social) and the 8th (health).
+        // 2098 is a regular year of a VAT payer: the social advance is due on the last day of its month, the health one
+        // on the 8th of the next month.
         $this->order('insurance_social', 5000.0, 12, '2098-01-01');
         $this->order('insurance_health', 3000.0, 12, '2098-01-01');
         $items = $this->items('2098-03-01', '2098-01-01', '2098-04-30');
         self::assertSame('standing_order', $items['ins_social:2098-01']['done_source']);
-        self::assertSame('2098-02-12', $items['ins_social:2098-01']['params']['paid_on'], 'the 12th of the month of the due date 20. 2.');
+        self::assertSame('2098-01-12', $items['ins_social:2098-01']['params']['paid_on'], 'due 31. 1.: the 12th of the same month');
         self::assertSame('standing_order', $items['ins_health:2098-02']['done_source']);
         self::assertSame('2098-02-12', $items['ins_health:2098-02']['params']['paid_on'], 'due 8. 3.: the 12th of the month before');
-        self::assertNull($items['ins_social:2098-02']['done_source'], 'paid on 12. 3., still to come');
-        self::assertSame('upcoming', $items['ins_social:2098-02']['status']);
+        self::assertNull($items['ins_social:2098-03']['done_source'], 'paid on 12. 3., still to come');
+        self::assertSame('upcoming', $items['ins_social:2098-03']['status']);
     }
 
     public function testStandingOrderIsAvailableOnlyToItsSupplier(): void

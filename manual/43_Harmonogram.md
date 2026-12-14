@@ -97,7 +97,7 @@ Poznámka sama o sobě položku nedokončí.
 | **Podklady k odpočtům a slevám** | Doporučení k 15. únoru: sesbírat potvrzení (hypotéka, penzijko, životko, dary, děti) — jen když to daňový profil roku uvádí. |
 | **Přehled pro ČSSZ a pro zdravotní pojišťovnu** | Měsíc po termínu přiznání k dani z příjmů, posunutý na pracovní den. Jen za roky bez paušálního režimu. U roku s odhadem je částkou očekávaný doplatek. |
 | **Doplatek pojistného** | 8 dnů po podání přehledu (v harmonogramu počítáno od posledního dne lhůty). Jen informace; u roku s odhadem s očekávaným doplatkem. |
-| **Zálohy na sociální a zdravotní pojištění** | Za každý měsíc roku bez paušálního režimu: sociální do 20., zdravotní do 8. dne **následujícího** měsíce. Minimum roku; po termínu přehledů za předchozí rok (s odhadem) jedna dvanáctina pojistného za ten rok. |
+| **Zálohy na sociální a zdravotní pojištění** | Za každý měsíc roku bez paušálního režimu: sociální do posledního dne téhož měsíce, zdravotní do 8. dne **následujícího** měsíce. Minimum roku; po termínu přehledů za předchozí rok (s odhadem) jedna dvanáctina pojistného za ten rok. |
 | **Vystavit faktury za měsíc** | Doporučení. Výchozí termín je **poslední den měsíce**; v nastavení jde změnit na N. pracovní den následujícího měsíce. Jen pro měsíce od první faktury. Za měsíce, kdy jsi plátce DPH, upozornění na lhůtu 15 dnů na daňový doklad. |
 | **Vlastní úkoly** | Termín si určíš sám. |
 
