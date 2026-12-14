@@ -1,0 +1,46 @@
+{% extends '_layout.html.twig' %}
+
+{% block content %}
+<h1 style="margin:0 0 8px;font-size:22px;font-weight:600;color:#15131D;">Kolik odložit z platby</h1>
+{% if is_test %}
+<p style="margin:0 0 12px;font-size:13px;color:#C2410C;">Zkušební e-mail, nic se nezaznamenalo.</p>
+{% endif %}
+
+<p style="margin:0 0 16px;">
+  Přišla platba <strong>{{ amount }}</strong>{% if original %} ({{ original }}){% endif %} za {{ document }} <strong>{{ varsymbol }}</strong>{% if client %} ({{ client }}){% endif %}, {{ paid_on }}, {{ source }}.
+</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid #E7E3EE;border-radius:8px;border-collapse:separate;background:{{ accent_soft }};">
+  <tr>
+    <td style="padding:12px 16px;font-size:15px;color:#15131D;">Obálka DPH</td>
+    <td style="padding:12px 16px;font-size:18px;font-weight:600;color:{{ accent }};text-align:right;white-space:nowrap;">{{ vat }}</td>
+  </tr>
+  <tr>
+    <td colspan="2" style="padding:0 16px 10px;font-size:12px;color:#7A748C;">{% if has_vat %}DPH z faktury{% else %}Faktura je bez DPH{% endif %}</td>
+  </tr>
+  <tr>
+    <td style="padding:12px 16px;font-size:15px;color:#15131D;border-top:1px solid #E7E3EE;">Obálka Daně</td>
+    <td style="padding:12px 16px;font-size:18px;font-weight:600;color:{{ accent }};text-align:right;white-space:nowrap;border-top:1px solid #E7E3EE;">{{ tax }}</td>
+  </tr>
+  <tr>
+    <td colspan="2" style="padding:0 16px 10px;font-size:12px;color:#7A748C;">{% if tax_exempt %}Příjem osvobozený od daně z příjmů{% else %}{{ tax_parts|join(' + ') }}{% endif %}</td>
+  </tr>
+  <tr>
+    <td style="padding:12px 16px;font-size:15px;color:#15131D;border-top:1px solid #E7E3EE;">Zbývá</td>
+    <td style="padding:12px 16px;font-size:15px;color:#15131D;text-align:right;white-space:nowrap;border-top:1px solid #E7E3EE;">{{ rest }}</td>
+  </tr>
+</table>
+
+<p style="margin:0 0 16px;font-size:13px;color:#7A748C;">
+  Příjmy roku {{ year }} před platbou {{ income_before }}, po ní {{ income_after }}. Do {{ threshold }} se odkládá {{ rate_low }} ze základu bez DPH, nad hranicí {{ rate_high }}{% if over_threshold %} (hranice je překročená){% endif %}.
+</p>
+
+{% if invoice_link %}
+<p style="margin:0 0 8px;font-size:14px;"><a href="{{ invoice_link }}" style="color:{{ accent }};font-weight:600;text-decoration:none;">Otevřít fakturu →</a></p>
+{% endif %}
+{% if settings_link %}
+<p style="margin:16px 0 0;font-size:13px;color:#7A748C;">
+  Sazby a příjemce změníte v <a href="{{ settings_link }}" style="color:{{ accent }};text-decoration:none;">Nastavení, sekce „Kolik odložit z platby“</a>.
+</p>
+{% endif %}
+{% endblock %}

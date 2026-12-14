@@ -27,7 +27,7 @@ final class InsuranceAdvanceAmountsTest extends TestCase
         $this->pdo = new PDO('sqlite::memory:');
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->exec('CREATE TABLE tax_constants (year INTEGER PRIMARY KEY, data TEXT NOT NULL)');
-        $this->pdo->exec('CREATE TABLE tax_profiles (id INTEGER PRIMARY KEY, supplier_id INTEGER, year INTEGER, activity_rate INTEGER, use_actual_expenses INTEGER, actual_expenses REAL, flat_tax_band TEXT, is_secondary INTEGER, spouse_credit INTEGER, children_count INTEGER, mortgage_interest REAL, pension_contrib REAL, life_insurance REAL, donations REAL)');
+        $this->pdo->exec('CREATE TABLE tax_profiles (id INTEGER PRIMARY KEY, supplier_id INTEGER, year INTEGER, activity_rate INTEGER, use_actual_expenses INTEGER, actual_expenses REAL, flat_tax_band TEXT, is_secondary INTEGER, spouse_credit INTEGER, children_count INTEGER, student_months INTEGER, childcare_expenses TEXT, sales_records_first_year INTEGER, mortgage_interest REAL, pension_contrib REAL, life_insurance REAL, donations REAL)');
 
         $conn = new Connection($this->createStub(Config::class));
         (new \ReflectionClass($conn))->getProperty('pdo')->setValue($conn, $this->pdo);

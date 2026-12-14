@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { scrollToHashSection } from '@/composables/useHashScroll'
 import { useI18n } from 'vue-i18n'
 import { databoxApi, type DataboxBox } from '@/api/databox'
 import { useToast } from '@/composables/useToast'
@@ -22,11 +23,8 @@ async function load() {
     boxes.value = []
     toast.error(databoxErrorMessage(e, t, te))
   }
-  // Arriving via /admin/settings#databox: scroll once the section has its final height.
-  if (window.location.hash === '#databox') {
-    await nextTick()
-    document.getElementById('databox')?.scrollIntoView()
-  }
+  // Arriving via /admin/settings#databox.
+  await scrollToHashSection('databox')
 }
 
 function replace(box: DataboxBox) {

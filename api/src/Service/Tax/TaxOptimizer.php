@@ -5,19 +5,22 @@ declare(strict_types=1);
 namespace MyInvoice\Service\Tax;
 
 /**
- * Daňový optimalizátor (CZ OSVČ) — srovnání režimů a predikce vůči limitům.
+ * Tax optimizer (CZ OSVČ) — comparison of regimes and prediction against limits.
  *
- * Stateless, čisté funkce: vstup = profil (pole) + roční příjem + konstanty roku
- * (z {@see TaxConstants} nebo tabulky `tax_constants`). Žádná DB závislost, aby
- * šlo jednotkově testovat a spouštět z CLI.
+ * Stateless, pure functions: input = profile (array) + annual income + year constants
+ * (from {@see TaxConstants} or the `tax_constants` table). No DB dependency, so it
+ * can be unit tested and run from the CLI.
  *
- * Profil (pole, vše volitelné kromě activity_rate):
- *   activity_rate    int   30|40|60|80  — sazba výdajového paušálu (typ činnosti)
+ * Profile (array, everything optional except activity_rate):
+ *   activity_rate    int   30|40|60|80  — expense flat rate (výdajový paušál, activity type)
  *   flat_tax_band    string none|band1|band2|band3
  *   is_vat_payer     bool
- *   is_secondary     bool  — vedlejší činnost (jiná minima pojistného)
- *   spouse_credit    bool  — splněny podmínky slevy na manželku (příjem <68k & dítě <3)
+ *   is_secondary     bool  — secondary activity (different insurance minimums)
+ *   spouse_credit    bool  — conditions for the spouse credit are met (income <68k & child <3)
  *   children_count   int
+ *   student_months   int   0–12, months at whose start the taxpayer was a student (§ 35bc ZDP, from 2027)
+ *   childcare_expenses list<float> preschool placement expenses per dependent child (§ 35bd ZDP, from 2027)
+ *   sales_records_first_year bool first tax period with a recorded sale (§ 35be ZDP, from 2027)
  *   mortgage_interest float
  *   pension_contrib  float
  *   life_insurance   float
@@ -28,7 +31,7 @@ final class TaxOptimizer
     private const BAND_ORDER = ['band1', 'band2', 'band3'];
 
     /**
-     * Hlavní vstup pro retrospektivu: srovná dostupné režimy za uzavřený rok.
+     * Main entry point for the retrospective: compares the available regimes for a closed year.
      *
      * @param array<string,mixed> $profile
      * @param array<string,mixed> $c konstanty roku
@@ -50,7 +53,7 @@ final class TaxOptimizer
 
         $delta = null;
         if (isset($candidates['pausal'])) {
-            $delta = round($regular['total'] - $pausal['total'], 0); // +: paušál levnější
+            $delta = round($regular['total'] - $pausal['total'], 0); // +: flat tax cheaper
         }
 
         return [
@@ -64,7 +67,7 @@ final class TaxOptimizer
     }
 
     /**
-     * Určí efektivní pásmo paušálu dle příjmu × typu činnosti a deklarovaného pásma.
+     * Determines the effective flat tax band from income × activity type and the declared band.
      * @param array<string,mixed> $c
      * @return array<string,mixed>
      */
@@ -81,14 +84,14 @@ final class TaxOptimizer
         $idx = array_search($declared, self::BAND_ORDER, true);
         $surcharge = 0.0;
 
-        // Posun nahoru, dokud příjem překračuje strop aktuálního pásma.
+        // Move up while income exceeds the ceiling of the current band.
         while ($idx < count(self::BAND_ORDER) - 1 && $income > $ceilings[self::BAND_ORDER[$idx]]) {
             $idx++;
         }
         $effective = self::BAND_ORDER[$idx];
 
         if ($income > $ceilings[$effective]) {
-            // I nejvyšší dostupné pásmo nestačí → mimo paušál (de facto >2M).
+            // Even the highest available band is not enough → outside flat tax (de facto >2M).
             return ['applicable' => false, 'reason' => 'over_2m', 'declared' => $declared];
         }
         if ($effective !== $declared) {
@@ -131,9 +134,9 @@ final class TaxOptimizer
             'effective'    => $band['effective'],
             'declared'     => $band['declared'],
             'surcharge'    => $band['surcharge'],
-            // Poslední platná měsíční záloha roku. NENÍ to total/12 — sazba se může
-            // změnit uprostřed roku (2026: 9 984 → 9 162 Kč od července), pak by
-            // průměr odpovídal částce, která nebyla splatná v žádném měsíci.
+            // Last valid monthly advance of the year. It is NOT total/12 — the rate may
+            // change mid-year (2026: 9 984 → 9 162 CZK from July), in which case the
+            // average would match an amount that was not due in any month.
             'monthly'      => $schedule['current'],
             'monthly_periods' => $schedule['periods'],
             'rate_change'  => $schedule['change'],
@@ -143,11 +146,11 @@ final class TaxOptimizer
     }
 
     /**
-     * Rozpad měsíčních záloh pásma v roce + popis poslední změny sazby.
+     * Breakdown of the band's monthly advances in the year + description of the last rate change.
      *
-     * `change` slouží UI: při snížení zálohy uprostřed roku vzniká za už zaplacené
-     * měsíce přeplatek, o který lze snížit nejbližší zálohu (§ 38lk ZDP), nebo si
-     * o něj po skončení roku požádat. Obojí je dopočitatelné z rozvrhu.
+     * `change` serves the UI: when the advance is lowered mid-year, an overpayment arises for the
+     * months already paid, which can reduce the nearest advance (§ 38lk ZDP) or be
+     * claimed back after the year ends. Both can be derived from the schedule.
      *
      * @param array<string,mixed> $c
      * @return array{current: int|float, periods: list<array<string,mixed>>, change: ?array<string,mixed>}
@@ -155,8 +158,8 @@ final class TaxOptimizer
     private function pausalSchedule(string $band, array $c): array
     {
         $segments = PausalSchedule::normalize($c['pausal_monthly'] ?? []);
-        // Rok bereme z rozvrhu — ten je ukotvený k požadovanému roku, zatímco
-        // `year` u fallbacku nese rok převzaté tabulky.
+        // The year is taken from the schedule — it is anchored to the requested year, whereas
+        // `year` in a fallback carries the year of the borrowed table.
         $year = $segments !== []
             ? (int) substr((string) $segments[0]['from'], 0, 4)
             : (int) ($c['year'] ?? date('Y'));
@@ -174,9 +177,9 @@ final class TaxOptimizer
         if (count($periods) > 1) {
             $prev = $periods[count($periods) - 2];
             $diff = (float) $prev['amount'] - (float) $last['amount'];
-            // Měsíce zaplacené starou (vyšší) sazbou → přeplatek, o který jde snížit
-            // nejbližší zálohu. Při zvýšení sazby přeplatek nevzniká (nedoplatek se
-            // řeší až vyúčtováním), proto jen kladný rozdíl.
+            // Months paid at the old (higher) rate → overpayment by which the nearest
+            // advance can be reduced. When the rate rises there is no overpayment (the shortfall is
+            // settled in the annual settlement), hence only a positive difference.
             $monthsAtPrev = 0;
             foreach ($periods as $p) {
                 if ($p['from'] < $last['from']) {
@@ -190,7 +193,7 @@ final class TaxOptimizer
                 'monthly'          => $last['amount'],
                 'months_at_previous' => $monthsAtPrev,
                 'overpaid'         => $overpaid,
-                // Snížená nejbližší záloha; přeplatek větší než záloha se přenáší dál.
+                // Reduced nearest advance; an overpayment larger than the advance carries over.
                 'reduced_advance'  => $overpaid > 0 ? round(max(0.0, (float) $last['amount'] - $overpaid), 0) : null,
             ];
         }
@@ -206,7 +209,7 @@ final class TaxOptimizer
     private function computeRegular(array $profile, float $income, array $c): array
     {
         $rate = (int) ($profile['activity_rate'] ?? 40);
-        // Skutečné výdaje (daňová evidence) NEBO výdajový paušál % se stropem.
+        // Actual expenses (tax records) OR the expense flat rate % with a cap.
         $useActual = !empty($profile['use_actual_expenses']);
         $expenses = $useActual
             ? max(0.0, (float) ($profile['actual_expenses'] ?? 0))
@@ -219,23 +222,23 @@ final class TaxOptimizer
 
         $base = max(0.0, $income - $expenses - $deductions);
 
-        // Progresivní daň 15 % / 23 %
+        // Progressive tax 15 % / 23 %
         $thr = (float) $c['tax_high_threshold'];
         $tax = $base <= $thr
             ? $base * $c['tax_rate_low']
             : $thr * $c['tax_rate_low'] + ($base - $thr) * $c['tax_rate_high'];
 
-        // Nevratné slevy: poplatník + manželka (jen do nuly)
-        $nonRefundable = (float) $c['credit_taxpayer'] + (!empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0);
-        $taxAfterCredits = max(0.0, $tax - $nonRefundable);
+        // Credits that reduce the tax only down to zero.
+        $profit = $income - $expenses;
+        $credits = $this->nonRefundableCredits($profile, $profit, $c);
+        $taxAfterCredits = max(0.0, $tax - array_sum($credits));
 
-        // Daňové zvýhodnění na děti — smí jít do mínusu (daňový bonus / vratka)
+        // The child benefit may go below zero (tax bonus, paid out).
         $childTotal = $this->childCreditTotal((int) ($profile['children_count'] ?? 0), $c['child_credits']);
         $incomeTax = $taxAfterCredits - $childTotal;
 
-        // Pojistné — z vyměřovacího základu (% zisku), s ročními minimy. Slevy neovlivní.
-        // Od 2024 se základ liší: sociální 55 % zisku, zdravotní 50 % zisku.
-        $profit = $income - $expenses;
+        // Insurance from the assessment base (a share of the profit) with the yearly minimums; credits do not affect it.
+        // Since 2024 the bases differ: social 55 % of the profit, health 50 %.
         $socMin = !empty($profile['is_secondary']) ? (float) $c['social_min_base_secondary'] : (float) $c['social_min_base_main'];
         $socialBase = max($profit * (float) $c['social_assessment_pct'], $socMin);
         $healthBase = max($profit * (float) $c['health_assessment_pct'], (float) $c['health_min_base']);
@@ -252,23 +255,22 @@ final class TaxOptimizer
             'deductions'   => round($deductions, 0),
             'tax_base'     => round($base, 0),
             'tax_gross'    => round($tax, 0),
-            'credit_taxpayer' => (float) $c['credit_taxpayer'],
-            'credit_spouse'   => !empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0,
+            ...$credits,
             'child_credit'    => round($childTotal, 0),
-            'income_tax'   => round($incomeTax, 0), // záporné = daňový bonus
+            'income_tax'   => round($incomeTax, 0), // negative = tax bonus
             'is_bonus'     => $incomeTax < 0,
             'social'       => round($social, 0),
             'health'       => round($health, 0),
             'total'        => round($total, 0),
-            // Čistý příjem = co reálně zbyde (paušální výdaje nejsou reálný výdaj,
-            // proto se neodečítají); efektivní sazba = podíl odvodů na příjmu.
+            // Net income = what is actually left (flat-rate expenses are not a real expense,
+            // so they are not deducted); effective rate = share of levies in income.
             'net_income'     => round($income - $total, 0),
             'effective_rate' => $income > 0 ? round($total / $income, 4) : 0.0,
         ];
     }
 
     /**
-     * Predikce běžícího roku: projekce příjmu a měsíc překročení limitů.
+     * Prediction for the running year: income projection and the month limits are exceeded.
      * @param array<string,mixed> $profile
      * @param array<string,mixed> $c
      * @return array<string,mixed>
@@ -281,17 +283,17 @@ final class TaxOptimizer
         $rate = (int) ($profile['activity_rate'] ?? 40);
         $declared = (string) ($profile['flat_tax_band'] ?? 'none');
 
-        // Projekce ZISKU (příjmy − výdaje) pro limit vedlejší činnosti. Výdaje dle
-        // profilu: skutečné (roční odhad), nebo výdajový paušál % se stropem — stejně
-        // jako computeRegular(). Rozhodná částka se měří proti zisku, ne příjmu.
+        // Projection of PROFIT (income − expenses) for the secondary activity limit. Expenses per
+        // profile: actual (annual estimate), or expense flat rate % with a cap — same
+        // as computeRegular(). The decisive amount is measured against profit, not income.
         $useActual = !empty($profile['use_actual_expenses']);
         $projectedExpenses = $useActual
             ? max(0.0, (float) ($profile['actual_expenses'] ?? 0))
             : min($projected * $rate / 100, (float) ($c['expense_caps'][$rate] ?? PHP_INT_MAX));
         $projectedProfit = max(0.0, $projected - $projectedExpenses);
 
-        // Vedlejší SVČ: rozhodná částka pro povinnou účast na důchodovém pojištění.
-        // Měsíc dopočítáme z rovnoměrného tempa zisku (nepotřebuje YTD výdaje).
+        // Secondary SVČ: decisive amount for mandatory pension insurance participation.
+        // The month is derived from an even profit pace (needs no YTD expenses).
         $secondarySocial = null;
         if (!empty($profile['is_secondary']) && isset($c['social_secondary_participation_threshold'])) {
             $threshold = (float) $c['social_secondary_participation_threshold'];
@@ -328,7 +330,7 @@ final class TaxOptimizer
             ];
         }
 
-        // Doporučení „odlož fakturu": překročení 2 M nastane pozdě v roce → posun do ledna.
+        // Recommendation "postpone the invoice": crossing 2 M happens late in the year → shift to January.
         $defer = null;
         foreach ($crossings as $cr) {
             if ($cr['key'] === 'vat_low' && $cr['will_cross'] && $cr['month'] !== null && $cr['month'] >= 11 && $cr['month'] <= 12) {
@@ -353,17 +355,17 @@ final class TaxOptimizer
     }
 
     /**
-     * Pravděpodobný čistý příjem za konkrétní (uzavřený) měsíc — odhad.
+     * Probable net income for a specific (closed) month — an estimate.
      *
-     * Nejde přesně spočítat: daň z příjmu i minima pojistného se počítají z
-     * ROČNÍHO základu, ne po měsících. Proto se měsíc anualizuje (× 12) a
-     * spočítá stejnou logikou jako {@see computeRegular()} (výdajový paušál
-     * NEBO skutečné náklady, odpočty, dětské slevy, minimální vyměřovací
-     * základy pojistného), odvody se pak vydělí 12. Čistý příjem = zisk (tržby
-     * − skutečné zaplacené náklady) minus tyto měsíční odvody — reálná hotovost,
-     * co zbyde. Je to "kdyby tenhle měsíc reprezentoval celý rok" — nikdy ne
-     * přesná částka, jen orientační odhad (`$monthExpenses` = skutečné zaplacené
-     * náklady daného měsíce, ne paušál).
+     * It cannot be computed exactly: income tax and insurance minimums are computed from the
+     * ANNUAL base, not per month. So the month is annualised (× 12) and
+     * computed with the same logic as {@see computeRegular()} (expense flat rate
+     * OR actual costs, deductions, child credits, minimum assessment
+     * bases of insurance), then the levies are divided by 12. Net income = profit (revenue
+     * − actual paid costs) minus these monthly levies — the real cash
+     * left over. It is "as if this month represented the whole year" — never an
+     * exact amount, only an indicative estimate (`$monthExpenses` = actual paid
+     * costs of the given month, not the flat rate).
      *
      * @param array<string,mixed> $profile
      * @param array<string,mixed> $c konstanty roku
@@ -373,11 +375,11 @@ final class TaxOptimizer
     {
         $annualIncome = $monthIncome * 12;
 
-        // Výdaje pro DAŇOVÝ ZÁKLAD (a tím i pro vyměřovací základ pojistného):
-        // stejná volba jako computeRegular() — buď výdajový paušál % z příjmu (se
-        // stropem), nebo skutečné výdaje. Paušál není reálný cashflow, proto se pro
-        // zobrazení "náklady"/"zisk" (informativní, reálná hotovost) níže vždy bere
-        // $monthExpenses (skutečně zaplacené přijaté faktury), bez ohledu na režim.
+        // Expenses for the TAX BASE (and thereby for the insurance assessment base):
+        // same choice as computeRegular() — either the expense flat rate % of income (with a
+        // cap), or actual expenses. The flat rate is not real cashflow, so for the
+        // display of "costs"/"profit" (informative, real cash) below, $monthExpenses (actually paid
+        // received invoices) is always used, regardless of the regime.
         $rate = (int) ($profile['activity_rate'] ?? 40);
         $useActual = !empty($profile['use_actual_expenses']);
         $taxExpensesAnnual = $useActual
@@ -396,21 +398,20 @@ final class TaxOptimizer
             ? $base * $c['tax_rate_low']
             : $thr * $c['tax_rate_low'] + ($base - $thr) * $c['tax_rate_high'];
 
-        $nonRefundable = (float) $c['credit_taxpayer'] + (!empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0);
-        $taxAfterCredits = max(0.0, $tax - $nonRefundable);
+        $taxProfit = $annualIncome - $taxExpensesAnnual;
+        $taxAfterCredits = max(0.0, $tax - array_sum($this->nonRefundableCredits($profile, $taxProfit, $c)));
 
         $childTotal = $this->childCreditTotal((int) ($profile['children_count'] ?? 0), $c['child_credits']);
         $annualIncomeTax = $taxAfterCredits - $childTotal;
 
-        $taxProfit = $annualIncome - $taxExpensesAnnual;
         $socMin = !empty($profile['is_secondary']) ? (float) $c['social_min_base_secondary'] : (float) $c['social_min_base_main'];
         $socialBase = max($taxProfit * (float) $c['social_assessment_pct'], $socMin);
         $healthBase = max($taxProfit * (float) $c['health_assessment_pct'], (float) $c['health_min_base']);
         $annualSocial = $socialBase * $c['social_rate'];
         $annualHealth = $healthBase * $c['health_rate'];
 
-        // Měsíční odvody = roční / 12 (daň i minima pojistného se počítají z ročního
-        // základu). Zaokrouhlené hodnoty, aby vodopád v UI seděl na korunu.
+        // Monthly levies = annual / 12 (tax and insurance minimums are computed from the annual
+        // base). Rounded values, so the waterfall in the UI adds up to the crown.
         $incomeTax = round($annualIncomeTax / 12, 0);
         $social    = round($annualSocial / 12, 0);
         $health    = round($annualHealth / 12, 0);
@@ -426,11 +427,48 @@ final class TaxOptimizer
             'income_tax' => $incomeTax,
             'social'     => $social,
             'health'     => $health,
-            // Čistý příjem = reálná hotovost, co zbyde: zisk (tržby − skutečné zaplacené
-            // náklady) po odečtení odvodů. Na rozdíl od roční karty (kde jsou „náklady"
-            // paušál, tedy fiktivní, a proto se neodečítají) tato měsíční karta pracuje
-            // se skutečnými náklady, takže je do čistého příjmu započítává — vodopád sedí.
+            // Net income = real cash left over: profit (revenue − actual paid
+            // costs) after subtracting levies. Unlike the annual card (where "costs" are the
+            // flat rate, i.e. fictitious, and therefore not deducted), this monthly card works
+            // with actual costs, so it includes them in net income — the waterfall adds up.
             'net_income' => $profit - $incomeTax - $social - $health,
+        ];
+    }
+
+    /**
+     * Credits that reduce the tax only down to zero, applied before the child benefit (§ 35c ZDP): the basic taxpayer
+     * credit (§ 35ba(1)(a)), the spouse (§ 35bb) and from 2027 the student (§ 35bc), preschool placement (§ 35bd) and
+     * sales records (§ 35be) credits of Act 180/2026 Sb. A year without them has their constants at 0.
+     *
+     * @param array<string,mixed> $profile
+     * @param float $profit the § 7 partial tax base (income − expenses) the sales records credit is measured against
+     * @param array<string,mixed> $c
+     * @return array{credit_taxpayer: float, credit_spouse: float, credit_student: float, credit_childcare: float, credit_sales_records: float}
+     */
+    private function nonRefundableCredits(array $profile, float $profit, array $c): array
+    {
+        $taxpayer = (float) $c['credit_taxpayer'];
+        $studentMonths = max(0, min(12, (int) ($profile['student_months'] ?? 0)));
+
+        // Only the dependent children count, each capped at the minimum wage (§ 35bd(1)).
+        $cap = (float) ($c['childcare_cap'] ?? 0);
+        $expenses = is_array($profile['childcare_expenses'] ?? null) ? array_values($profile['childcare_expenses']) : [];
+        $childcare = 0.0;
+        foreach (array_slice($expenses, 0, max(0, (int) ($profile['children_count'] ?? 0))) as $amount) {
+            $childcare += min(max(0.0, (float) $amount), $cap);
+        }
+
+        // § 35be(1): 5 000 CZK, or less when 15 % of the § 7 base exceeds the basic credit by less, else nothing.
+        $salesRecords = !empty($profile['sales_records_first_year'])
+            ? min((float) ($c['credit_sales_records'] ?? 0), max(0.0, 0.15 * $profit - $taxpayer))
+            : 0.0;
+
+        return [
+            'credit_taxpayer'      => $taxpayer,
+            'credit_spouse'        => !empty($profile['spouse_credit']) ? (float) $c['credit_spouse'] : 0.0,
+            'credit_student'       => round((float) ($c['credit_student'] ?? 0) * $studentMonths / 12, 0),
+            'credit_childcare'     => round($childcare, 0),
+            'credit_sales_records' => round($salesRecords, 0),
         ];
     }
 

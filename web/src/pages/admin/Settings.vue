@@ -11,6 +11,7 @@ import { formatDate } from '@/composables/useFormat'
 import BrandingProfilesSettings from '@/components/settings/BrandingProfilesSettings.vue'
 import VatStatusSettings from '@/components/settings/VatStatusSettings.vue'
 import DataboxSettings from '@/components/settings/DataboxSettings.vue'
+import EnvelopeNoticeSettings from '@/components/settings/EnvelopeNoticeSettings.vue'
 import SearchableSelect from '@/components/ui/SearchableSelect.vue'
 
 const { t } = useI18n()
@@ -985,6 +986,8 @@ async function removeLogo() {
           </button>
         </div>
       </section>
+
+      <EnvelopeNoticeSettings />
 
       <!-- Pohoda XML export config (volitelné) — samostatný box -->
       <section class="bg-surface border border-neutral-200 rounded-lg p-5 shadow-sm">

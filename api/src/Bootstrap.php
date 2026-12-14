@@ -156,6 +156,8 @@ final class Bootstrap
                 $c->get(\MyInvoice\Service\ActivityLogger::class),
                 // Payment of a filed DPH return recognised on an outgoing bank transaction.
                 $c->get(\MyInvoice\Service\Tax\VatPaymentRecognizer::class),
+                // "How much to set aside" e-mail after a recorded incoming payment.
+                $c->get(\MyInvoice\Service\Tax\Envelope\EnvelopeNoticeService::class),
             ),
 
             // ISDS (data boxes) web service transport; tests replace it with recorded responses.

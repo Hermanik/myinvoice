@@ -10,6 +10,7 @@ use MyInvoice\Service\Invoice\FinalFromProformaCreator;
 use MyInvoice\Service\Invoice\InvoicePaymentService;
 use MyInvoice\Service\Invoice\PaymentTaxDocumentCreator;
 use MyInvoice\Service\Mail\PaymentThanksMailer;
+use MyInvoice\Service\Tax\Envelope\EnvelopeNoticeService;
 use MyInvoice\Service\Tax\VatPaymentRecognizer;
 use PDO;
 
@@ -75,6 +76,9 @@ final class StatementMatcher
         // is consumed here instead of being offered as an unmatched payment. Nullable like the
         // other collaborators (isolated constructions in tests); Bootstrap injects it.
         private readonly ?VatPaymentRecognizer $vatPayments = null,
+        // "How much to set aside" e-mail to the supplier after a recorded incoming payment (fork feature).
+        // Nullable like the other collaborators; Bootstrap injects it.
+        private readonly ?EnvelopeNoticeService $envelopeNotice = null,
     ) {}
 
     /**
@@ -376,11 +380,12 @@ final class StatementMatcher
             // Exact match — pokud faktura ještě není paid, zaevidovat platbu (service
             // překlopí status + paid_at) a u proformy vyrobit final draft.
             // Pro již ručně paid fakturu jen navážeme transakci (status/paid_at netknuté).
+            $recorded = null;
             $pdo->beginTransaction();
             try {
                 if (!$alreadyPaid) {
                     if ($this->payments !== null) {
-                        $this->payments->recordPayment(
+                        $recorded = $this->payments->recordPayment(
                             (int) $inv['id'],
                             $this->txAmountInInvoiceCurrency(
                                 $amount,
@@ -427,6 +432,9 @@ final class StatementMatcher
             // a nikdy nevyhazuje výjimku, takže selhání e-mailu nerozbije spárování.
             if (!$alreadyPaid) {
                 $this->paymentThanks?->sendForInvoice((int) $inv['id'], 'bank_match', null, null, null, requireUnsent: true);
+            }
+            if ($recorded !== null) {
+                $this->envelopeNotice?->notifyPayment((int) $recorded['payment_id']);
             }
 
             $this->logPaymentMatch('invoice', (int) $inv['id'], null, 'auto_exact', $amount, (string) $vs, $transactionId, $alreadyPaid);
@@ -478,6 +486,7 @@ final class StatementMatcher
                 throw $e;
             }
             $this->logPaymentMatch('invoice', (int) $inv['id'], null, 'auto_partial', $amount, (string) $vs, $transactionId);
+            $this->envelopeNotice?->notifyPayment((int) $recorded['payment_id']);
 
             $result = [
                 'status'          => 'auto_partial',

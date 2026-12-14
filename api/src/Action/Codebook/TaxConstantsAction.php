@@ -15,13 +15,13 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * Číselník ročních daňových konstant (GLOBÁLNÍ, admin-only):
- *   GET    /api/codebooks/tax-constants        — seznam roků (efektivní data + is_override)
- *   PUT    /api/codebooks/tax-constants/{year}  — uložit override pro rok
+ * Codebook of annual tax constants (GLOBAL, admin-only):
+ *   GET    /api/codebooks/tax-constants        — list of years (effective data + is_override)
+ *   PUT    /api/codebooks/tax-constants/{year}  — save the override for a year
  *   DELETE /api/codebooks/tax-constants/{year}  — reset na default (smazat override)
  *
- * List je čitelný i pro ne-admina (read-only zobrazení), zápis jen admin.
- * Hodnoty jsou národní (ne per-supplier), proto bez supplier scope.
+ * The list is readable by non-admins too (read-only view), writing is admin only.
+ * The values are national (not per supplier), hence no supplier scope.
  */
 final class TaxConstantsAction
 {
@@ -79,7 +79,7 @@ final class TaxConstantsAction
         ]);
     }
 
-    /** Minimální validace — povinné skalární klíče + struktura vnořených. */
+    /** Minimal validation — required scalar keys + structure of nested ones. */
     private function validate(array $d, int $year): ?string
     {
         $scalars = [
@@ -102,8 +102,14 @@ final class TaxConstantsAction
         if (!isset($d['child_credits']) || !is_array($d['child_credits']) || $d['child_credits'] === []) {
             return 'child_credits musí být neprázdné pole.';
         }
-        // Paušální daň: buď rozvrh měsíčních záloh (nově), nebo roční částky
-        // (starší klienti API — `pausal_annual` se pak bere doslova).
+        // The 2027 credits of Act 180/2026 Sb. are optional: an older override lacks them and the defaults fill them in.
+        foreach (['credit_student', 'childcare_cap', 'credit_sales_records'] as $k) {
+            if (isset($d[$k]) && (!is_numeric($d[$k]) || (float) $d[$k] < 0)) {
+                return "Není nezáporné číslo: {$k}";
+            }
+        }
+        // Flat tax (paušální daň): either a monthly advance schedule (new), or annual amounts
+        // (older API clients — `pausal_annual` is then taken literally).
         if (isset($d['pausal_monthly'])) {
             return $this->validatePausalMonthly($d['pausal_monthly'], $year);
         }
@@ -114,8 +120,8 @@ final class TaxConstantsAction
     }
 
     /**
-     * Rozvrh měsíčních záloh: neprázdný seznam segmentů, první účinný k 1. 1.
-     * daného roku, data uvnitř roku, ostře rostoucí, vždy všechna tři pásma.
+     * Monthly advance schedule: non-empty list of segments, the first effective on 1. 1.
+     * of the given year, dates within the year, strictly increasing, always all three bands.
      */
     private function validatePausalMonthly(mixed $segments, int $year): ?string
     {

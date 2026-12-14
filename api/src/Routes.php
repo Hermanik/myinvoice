@@ -797,6 +797,11 @@ final class Routes
         $app->put   ('/api/timeline/reminders',                   [\MyInvoice\Action\Timeline\TimelineReminderAction::class, 'save']);
         $app->post  ('/api/timeline/reminders/test',              [\MyInvoice\Action\Timeline\TimelineReminderAction::class, 'test']);
 
+        // "How much to set aside" e-mail after an incoming payment: admin only (RoleMiddleware fallback)
+        $app->get   ('/api/settings/envelope-notice',             [\MyInvoice\Action\Tax\EnvelopeNoticeAction::class, 'get']);
+        $app->put   ('/api/settings/envelope-notice',             [\MyInvoice\Action\Tax\EnvelopeNoticeAction::class, 'save']);
+        $app->post  ('/api/settings/envelope-notice/test',        [\MyInvoice\Action\Tax\EnvelopeNoticeAction::class, 'test']);
+
         // Bank statements (M5b)
         $app->post ('/api/bank-statements/upload',           [BankStatementAction::class, 'upload']);
         $app->post ('/api/bank-statements/upload-pdf',       [BankStatementAction::class, 'importPdf']);

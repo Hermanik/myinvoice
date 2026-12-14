@@ -15,6 +15,7 @@ use MyInvoice\Service\IpMatcher;
 use MyInvoice\Service\Mail\PaymentThanksMailer;
 use MyInvoice\Service\Pdf\InvoicePdfRenderer;
 use MyInvoice\Service\Stats\StatsRecomputer;
+use MyInvoice\Service\Tax\Envelope\EnvelopeNoticeService;
 use MyInvoice\Service\Validation\InvoiceAmountPolicy;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -30,6 +31,7 @@ final class MarkPaidAction
         private readonly InvoicePdfRenderer $pdf,
         private readonly PaymentThanksMailer $paymentThanks,
         private readonly InvoicePaymentService $payments,
+        private readonly EnvelopeNoticeService $envelopeNotice,
     ) {}
 
     public function __invoke(Request $request, Response $response, array $args): Response
@@ -54,13 +56,14 @@ final class MarkPaidAction
 
         $user = (array) $request->getAttribute(AuthMiddleware::ATTR_USER, []);
 
-        // Mark-paid = zkratka „platba na zbývající částku" (#89) — evidence plateb
-        // zůstává konzistentní (paid_total = amount_to_pay) a označení lze vrátit
-        // smazáním platby. Status flip + PDF invalidace + stats řeší service.
+        // Mark-paid = shortcut for "payment of the remaining amount" (#89) — the payment records
+        // stay consistent (paid_total = amount_to_pay) and the marking can be reverted
+        // by deleting the payment. Status flip + PDF invalidation + stats are handled by the service.
         $remaining = round((float) ($invoice['amount_to_pay'] ?? 0) - (float) ($invoice['paid_total'] ?? 0), 2);
+        $recorded = null;
         if ($remaining > 0) {
             try {
-                $this->payments->recordPayment($id, $remaining, $paidAt, [
+                $recorded = $this->payments->recordPayment($id, $remaining, $paidAt, [
                     'source'     => 'mark_paid',
                     'created_by' => (int) ($user['id'] ?? 0),
                 ]);
@@ -68,16 +71,20 @@ final class MarkPaidAction
                 return Json::error($response, 'invalid_payment', $e->getMessage(), 409);
             }
         } else {
-            // Finální doklad plně krytý zálohou (amount_to_pay <= 0) — žádná platba
-            // neproběhla, jen bookkeeping flip (původní chování).
+            // Final document fully covered by an advance (amount_to_pay <= 0) — no payment
+            // took place, only a bookkeeping flip (original behaviour).
             $this->db->pdo()->prepare(
                 'UPDATE invoices SET status = "paid", paid_at = ? WHERE id = ?'
             )->execute([$paidAt, $id]);
 
-            // Cached PDF má embedded status (UHRAZENO stamp, QR skip) — bez invalidace by
-            // se servíroval starý soubor s výzvou k platbě i po označení za zaplacené.
+            // The cached PDF has the status embedded (UHRAZENO stamp, QR skip) — without invalidation the
+            // old file with the payment request would be served even after marking as paid.
             $this->pdf->invalidate($id, 'invalidate_mark_paid');
             $this->stats->recomputeForInvoiceId($id);
+        }
+
+        if ($recorded !== null) {
+            $this->envelopeNotice->notifyPayment($recorded['payment_id']);
         }
 
         $ip = $this->ipMatcher->clientIpFromRequest($request->getServerParams());
@@ -85,8 +92,8 @@ final class MarkPaidAction
             'paid_at' => $paidAt,
         ], $ip, $request->getHeaderLine('User-Agent'));
 
-        // Volitelný děkovný e-mail za úhradu (issue #57) — jen pokud uživatel zaškrtl.
-        // Selhání odeslání nesmí shodit označení jako zaplacené; service vrací výsledek.
+        // Optional thank-you e-mail for the payment (issue #57) — only if the user ticked it.
+        // A send failure must not undo marking as paid; the service returns the result.
         $thanks = null;
         if (!empty($body['send_payment_thanks'])) {
             $trigger = ($body['thanks_trigger'] ?? '') === 'bulk' ? 'bulk' : 'manual';
@@ -101,7 +108,7 @@ final class MarkPaidAction
         }
 
         $result = $this->repo->find($id);
-        $result['payment_thanks'] = $thanks; // null = neodesíláno
+        $result['payment_thanks'] = $thanks; // null = not sent
         return Json::ok($response, $result);
     }
 }

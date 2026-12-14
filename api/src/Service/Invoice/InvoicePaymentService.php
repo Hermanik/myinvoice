@@ -128,12 +128,15 @@ final class InvoicePaymentService
     }
 
     /**
-     * Zaeviduje platbu (v měně faktury) a přepočítá paid_total + lifecycle status.
+     * Records a payment (in the invoice currency) and recalculates paid_total and the lifecycle status.
+     *
+     * It joins the caller's open transaction, so the notices that follow a payment (payment thanks, the envelope
+     * notice) are the caller's job, sent after its commit.
      *
      * @param array{variable_symbol?: ?string, bank_reference?: ?string, note?: ?string,
      *              source?: string, bank_transaction_id?: ?int, created_by?: ?int} $opts
      * @return array{payment_id: int, became_paid: bool, remaining: float}
-     * @throws \RuntimeException při validační chybě (zpráva pro UI)
+     * @throws \RuntimeException on a validation error (message for the UI)
      */
     public function recordPayment(int $invoiceId, float $amount, string $paidOn, array $opts = []): array
     {

@@ -253,4 +253,68 @@ final class TaxOptimizerTest extends TestCase
         self::assertSame(9162, $p['monthly']);
         self::assertNull($p['rate_change']);
     }
+
+    /**
+     * 2027 credits of Act 180/2026 Sb. on 1.2 M at 60 %: base 480 000, tax 72 000. Credits 30 840 (taxpayer)
+     * + 1 005 (student, 3/12 of 4 020) + 28 500 (preschool 3 600 + 30 000 capped at 24 900) + 5 000 (sales records,
+     * 15 % × 480 000 − 30 840 = 41 160 > 5 000) = 65 345 → 6 655; the child benefit 37 524 then gives a bonus.
+     */
+    public function testCredits2027(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $profile = $this->profile([
+            'flat_tax_band' => 'none', 'children_count' => 2, 'student_months' => 3,
+            'childcare_expenses' => [3600, 30000], 'sales_records_first_year' => true,
+        ]);
+        $r = $this->opt->compare($profile, 1_200_000, $c)['regular'];
+
+        self::assertSame(72000.0, $r['tax_gross']);
+        self::assertSame(30840.0, $r['credit_taxpayer']);
+        self::assertSame(1005.0, $r['credit_student']);
+        self::assertSame(28500.0, $r['credit_childcare']);
+        self::assertSame(5000.0, $r['credit_sales_records']);
+        self::assertSame(37524.0, $r['child_credit']);
+        self::assertSame(-30869.0, $r['income_tax']);    // 72 000 − 65 345 − 37 524
+
+        // The monthly estimate shares the credits: the same year spread over 12 months.
+        $m = $this->opt->estimateMonthly($profile, 100_000, 0, $c);
+        self::assertSame(-2572.0, $m['income_tax']);     // −30 869 / 12
+    }
+
+    /** § 35be(1)(b): 15 % of the § 7 base minus the basic credit when that is below 5 000, nothing when negative. */
+    public function testSalesRecordsCreditFollowsTheProfit(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $p = $this->profile(['flat_tax_band' => 'none', 'sales_records_first_year' => true]);
+
+        // Profit 220 000: 33 000 − 30 840 = 2 160.
+        self::assertSame(2160.0, $this->opt->compare($p, 550_000, $c)['regular']['credit_sales_records']);
+        // Profit 120 000: 18 000 − 30 840 < 0.
+        self::assertSame(0.0, $this->opt->compare($p, 300_000, $c)['regular']['credit_sales_records']);
+    }
+
+    /** The new credits only reduce the tax to zero; the bonus comes from the child benefit alone. */
+    public function testNewCreditsDoNotCreateABonus(): void
+    {
+        $c = TaxConstants::forYear(2027);
+        $p = $this->profile(['flat_tax_band' => 'none', 'children_count' => 1, 'childcare_expenses' => [24900, 20000]]);
+        $r = $this->opt->compare($p, 300_000, $c)['regular'];
+
+        // Base 120 000, tax 18 000 < 30 840 + 24 900; only the first (dependent) child's fees count.
+        self::assertSame(24900.0, $r['credit_childcare']);
+        self::assertSame(-15204.0, $r['income_tax']);
+    }
+
+    /** A year before 2027 has the credits at zero even when the profile asks for them. */
+    public function testNewCreditsDoNotApplyBefore2027(): void
+    {
+        $p = $this->profile([
+            'flat_tax_band' => 'none', 'children_count' => 1, 'student_months' => 12,
+            'childcare_expenses' => [10000], 'sales_records_first_year' => true,
+        ]);
+        $r = $this->opt->compare($p, 1_200_000, TaxConstants::forYear(2026))['regular'];
+
+        self::assertSame([0.0, 0.0, 0.0], [$r['credit_student'], $r['credit_childcare'], $r['credit_sales_records']]);
+        self::assertSame(25956.0, $r['income_tax']);     // 72 000 − 30 840 − 15 204
+    }
 }

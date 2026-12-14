@@ -100,6 +100,10 @@ final class TaxConstants
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
             'child_credits'   => [15204, 22320, 27840], // 1st, 2nd, 3rd+ child (3rd+ repeats)
+            // Credits of Act 180/2026 Sb. that exist only from 2027 (see the 2027 entry).
+            'credit_student'       => 0,
+            'childcare_cap'        => 0,
+            'credit_sales_records' => 0,
             // Income tax
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
@@ -145,6 +149,9 @@ final class TaxConstants
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
             'child_credits'   => [15204, 22320, 27840],
+            'credit_student'       => 0,
+            'childcare_cap'        => 0,
+            'credit_sales_records' => 0,
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
             'tax_high_threshold'  => 1762812, // 36 × average wage 2026 (48 967)
@@ -187,11 +194,21 @@ final class TaxConstants
                 60 => ['band1' => 1500000, 'band2' => 2000000, 'band3' => 2000000],
                 80 => ['band1' => 2000000, 'band2' => 2000000, 'band3' => 2000000],
             ],
-            // § 35ba(1)(a), § 35bb(1) and § 35c(1) ZDP, unchanged. The credits Act 180/2026 Sb. adds for 2027
-            // (student, child care, sales records) are not modelled.
+            // § 35ba(1)(a), § 35bb(1) and § 35c(1) ZDP, unchanged.
             'credit_taxpayer' => 30840,
             'credit_spouse'   => 24840,
             'child_credits'   => [15204, 22320, 27840],
+            // New credits of Act 180/2026 Sb. (part two, point 18; § 35ba(1)(f) to (h) ZDP), from the 2027 tax period.
+            // All three only reduce the tax down to zero and come before the child benefit (§ 35c).
+            // § 35bc: student up to 26 (full-time doctoral study up to 28), 1/12 for each month of study.
+            'credit_student'       => 4020,
+            // § 35bd: proven expenses for placing a dependent child in a preschool facility (MŠ, dětská skupina or a
+            // comparable licensed facility), per child at most the minimum wage: 24 900 CZK in 2027 (sdělení MPSV
+            // 171/2026 Sb.).
+            'childcare_cap'        => 24900,
+            // § 35be: 5 000 CZK, or the positive difference between 15 % of the § 7 partial tax base and the basic
+            // taxpayer credit when smaller; only in the first tax period with a recorded sale.
+            'credit_sales_records' => 5000,
             // § 16 ZDP.
             'tax_rate_low'        => 0.15,
             'tax_rate_high'       => 0.23,
