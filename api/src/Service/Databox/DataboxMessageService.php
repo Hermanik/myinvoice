@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyInvoice\Service\Databox;
 
 use MyInvoice\Repository\DataboxMessageRepository;
+use MyInvoice\Repository\DataboxPortalEmailRepository;
 use MyInvoice\Repository\DataboxRepository;
 use MyInvoice\Service\Document\DocumentException;
 use MyInvoice\Service\Document\ZfoExtractor;
@@ -31,6 +32,7 @@ final class DataboxMessageService
     public function __construct(
         private readonly DataboxRepository $boxes,
         private readonly DataboxMessageRepository $messages,
+        private readonly DataboxPortalEmailRepository $portalEmails,
         private readonly DataboxService $service,
         private readonly DataboxReceiptService $receipts,
         private readonly IsdsClient $isds,
@@ -57,7 +59,8 @@ final class DataboxMessageService
 
     /**
      * @param bool $accountantView the caller is the accountant role: a message of a box not opened to her is not found
-     * @return array<string,mixed> the message with state explanations, deadline hints, receipt and (if stored) attachments
+     * @return array<string,mixed> the message with state explanations, deadline hints, receipt and (if stored) attachments:
+     *         those of the signed message (attachments_source 'zfo'), otherwise those mailed by the citizen portal ('portal')
      */
     public function detail(int $supplierId, int $messageId, bool $accountantView = false): array
     {
@@ -65,10 +68,22 @@ final class DataboxMessageService
         $now = new \DateTimeImmutable();
         $out = $this->decorate($message, $now);
 
-        $out['attachments'] = null;
-        if ($message['has_zfo']) {
-            $out['attachments'] = $this->attachmentList($messageId);
-        }
+        $portalEmail = $message['has_zfo'] ? null : $this->portalEmails->ofMessage($messageId);
+        $source = match (true) {
+            $message['has_zfo'] => 'zfo',
+            $portalEmail !== null => 'portal',
+            default => null,
+        };
+        $out['attachments_source'] = $source;
+        $out['attachments'] = match ($source) {
+            'zfo' => $this->attachmentList($messageId),
+            // The portal does not say the type of a file.
+            'portal' => array_map(static fn (array $f): array => $f + ['mime' => null, 'meta_type' => null], $portalEmail['files']),
+            null => null,
+        };
+        $out['portal_match_basis'] = $portalEmail['match_basis'] ?? null;
+        // Files whose message the application could not tell: only the owner can assign them.
+        $out['portal_waiting'] = $source !== null || $accountantView ? [] : $this->waitingPortalEmails($message);
         $out['receipt'] = $message['delivery_info_xml'] !== null ? $this->receiptView((string) $message['delivery_info_xml']) : null;
         unset($out['delivery_info_xml']);
 
@@ -152,10 +167,45 @@ final class DataboxMessageService
     public function attachment(int $supplierId, int $messageId, int $index, bool $accountantView = false): array
     {
         $this->requireMessage($supplierId, $messageId, $accountantView);
-        $bytes = $this->messages->fileBytes($messageId, 'zfo') ?? throw new DataboxException('not_opened', 'Zpráva ještě nebyla otevřena a stažena.', 404);
-        $extracted = $this->extract($bytes);
-        $file = $extracted['attachments'][$index] ?? throw new DataboxException('not_found', 'Příloha nenalezena.', 404);
+        $zfo = $this->messages->fileBytes($messageId, 'zfo');
+        if ($zfo === null) {
+            $file = $this->portalEmails->file($messageId, $index) ?? throw new DataboxException('not_opened', 'Zpráva ještě nebyla otevřena a stažena.', 404);
+            return $file + ['mime' => 'application/octet-stream'];
+        }
+        $file = $this->extract($zfo)['attachments'][$index] ?? throw new DataboxException('not_found', 'Příloha nenalezena.', 404);
         return ['name' => $file['name'], 'mime' => $file['mime'], 'bytes' => $file['bytes']];
+    }
+
+    /**
+     * The owner says which message the files mailed by the citizen portal belong to.
+     *
+     * @return array<string,mixed> {@see detail()}
+     */
+    public function assignPortalEmail(int $supplierId, int $messageId, int $emailId): array
+    {
+        $message = $this->requireMessage($supplierId, $messageId);
+        if ($this->portalEmails->ofMessage($messageId) !== null) {
+            throw new DataboxException('portal_email_exists', 'Zpráva už přílohy z Portálu občana má.', 409);
+        }
+        if (!in_array($emailId, array_column($this->waitingPortalEmails($message), 'id'), true)) {
+            throw new DataboxException('not_found', 'E-mail z Portálu občana nenalezen, nebo už patří k jiné zprávě.', 404);
+        }
+        $this->portalEmails->assign($emailId, $messageId, DataboxPortalEmailRepository::BASIS_MANUAL);
+        // One e-mail less to choose from may settle the others.
+        $this->portalEmails->assignWaiting($supplierId);
+        return $this->detail($supplierId, $messageId);
+    }
+
+    /**
+     * The files mailed by the citizen portal do not belong to this message: take them away, they wait for another one.
+     *
+     * @return array<string,mixed> {@see detail()}
+     */
+    public function unassignPortalEmail(int $supplierId, int $messageId): array
+    {
+        $this->requireMessage($supplierId, $messageId);
+        $this->portalEmails->unassign($messageId);
+        return $this->detail($supplierId, $messageId);
     }
 
     /**
@@ -253,7 +303,7 @@ final class DataboxMessageService
         $received = $message['direction'] === 'received';
         $status = $message['status'];
         // A notice-only message whose fiction day passed is presumed delivered: opening it no longer "delivers" anything we know of.
-        $undelivered = $received && DeliveryDates::isUndelivered($status) && DeliveryDates::presumedDeliveryDate($message, $now) === null;
+        $undelivered = $received && DeliveryDates::isUndelivered($status) && DeliveryDates::presumedDelivery($message, $now) === null;
 
         $capable = false;
         foreach (['action', 'sync'] as $purpose) {
@@ -287,10 +337,21 @@ final class DataboxMessageService
     {
         $message['tax_office_hints'] = $message['is_tax_office'] ? TaxOfficeMessageClassifier::deadlineHints($message) : [];
         // The stored status is untouched; only its presentation says "delivered at the latest" for a notice-only message.
-        $presumed = DeliveryDates::presumedDeliveryDate($message, $now);
-        $message['state'] = $presumed !== null ? DeliveryDates::STATE_NAME_PRESUMED_DELIVERED : DeliveryDates::stateName($message['status']);
-        $message['presumed_delivery_date'] = $presumed?->format('Y-m-d');
+        $presumed = DeliveryDates::presumedDelivery($message, $now);
+        $message['state'] = $presumed['state'] ?? DeliveryDates::stateName($message['status']);
+        $message['presumed_delivery_date'] = ($presumed['date'] ?? null)?->format('Y-m-d');
         return $message;
+    }
+
+    /**
+     * @param array<string,mixed> $message
+     * @return list<array{id:int, sent_at:string, match_basis:?string, files:list<array{index:int, name:string, size:int}>}>
+     */
+    private function waitingPortalEmails(array $message): array
+    {
+        return $message['direction'] === 'received' && $message['delivery_time'] !== null
+            ? $this->portalEmails->waitingFor((int) $message['databox_id'], (string) $message['delivery_time'])
+            : [];
     }
 
     /** @return list<array{index:int, name:string, mime:string, meta_type:string, size:int}> */

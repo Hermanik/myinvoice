@@ -215,6 +215,45 @@ každém vypsání seznamu zprávy **doručilo**. E-mailové upozornění nedoru
   důvod `historical` (*z toho historických, bez upozornění*). Upozornění, jehož fikce ještě
   neuplynula (včetně posledního dne), je zpráva jako každá jiná.
 
+### Přílohy zpráv z Portálu občana
+
+Upozornění ze systému datových schránek přílohy nikdy neobsahuje. Umí je ale poslat
+**Portál občana** (https://portal.gov.cz): jakmile je zpráva **doručená**, pošle
+z ní e-mail s jejími soubory. Aplikace tyto e-maily čte ze stejné složky a soubory
+přidá ke zprávě, takže je stáhneš rovnou z jejího detailu.
+
+**Jak to zapnout:**
+
+1. Přihlas se do Portálu občana, připoj v něm datovou schránku a v nastavení
+   upozornění zapni posílání datových zpráv e-mailem.
+2. Jako adresu zadej **poštovní schránku, kterou aplikace čte**. Chodí-li e-maily jinam,
+   musí je tvoje pošta předávat **beze změny** — jakákoliv úprava zneplatní podpis.
+3. Pravidlo v poštovní schránce rozšiř o odesílatele `portalobcana@portal.gov.cz`,
+   ať se tyto e-maily ukládají do stejné složky jako upozornění.
+
+**Co aplikace ověří.** E-mail musí přijít z `portalobcana@portal.gov.cz` a mít platný
+**podpis DKIM** domény `portal.gov.cz`; podpis kryje i přílohy. Jiný e-mail se odmítne.
+Starší e-maily (do konce roku 2024) chodily z jiné adresy bez podpisu, ty aplikace
+nepřevezme. E-mail větší než 28 MB přeskočí a napíše to do souhrnu kontroly.
+
+**Ke které zprávě soubory patří.** E-mail uvádí jen ID schránky, ne číslo zprávy.
+Aplikace proto soubory přiřadí sama jen ve dvou případech:
+
+- e-mail odešel **ve chvíli doručení** zprávy (aplikace ten čas zná z nahraného ZFO),
+- ve schránce je **jediná zpráva**, ke které může patřit: přišla nejvýš 45 dní
+  před e-mailem a soubory ještě nemá.
+
+Jinak nehádá. Soubory zůstanou stranou a **nabídnou se v detailu zpráv**, ke kterým
+mohou patřit; správnou vybereš tlačítkem **Patří k této zprávě**. Pod přílohami
+je vždy vidět, že jsou z Portálu občana a proč je aplikace přiřadila. Nesedí-li to, dej
+**Tyto soubory k této zprávě nepatří** — aplikace je už sama znovu nepřiřadí.
+
+> [!NOTE]
+> Soubory z Portálu občana nejsou **podepsaný originál** zprávy. Pro archivaci nebo jako
+> důkaz si z portálu datových schránek stáhni ZFO a nahraj ho ([viz dále](#nahrani-zfo-z-portalu)).
+> Systém datových schránek zprávy po 90 dnech maže. Jakmile ZFO nahraješ, nabídne
+> detail zprávy přílohy z něj.
+
 ### Co to umí a co ne
 
 - **Nikdy nic nedoručí** — nepřihlašuje se. Lhůty začnou běžet, až zprávu otevřeš
@@ -225,8 +264,10 @@ každém vypsání seznamu zprávy **doručilo**. E-mailové upozornění nedoru
   odeslané zprávy a skutečný stav doplníš **nahráním ZFO z portálu**
   ([viz dále](#nahrani-zfo-z-portalu)); zpráva, která zná jen e-mail, se po uplynutí
   doby pro doručení fikcí ukazuje jako **Doručeno (nejpozději …)**.
-- **Neotevře obsah ani přílohy, nic neodešle** a nenačítá doručenky. Místo tlačítka
-  *Otevřít a stáhnout* je u zprávy odkaz na portál datových schránek. Synchronizaci
+- **Zprávu sama neotevře, nic neodešle** a nenačítá doručenky. Přílohy má jen tehdy,
+  když je poslal [Portál občana](#prilohy-zprav-z-portalu-obcana), nebo když nahraješ ZFO;
+  do té doby je místo tlačítka *Otevřít a stáhnout* u zprávy odkaz na portál datových
+  schránek. U **nedoručené** zprávy přílohy nebudou nikdy. Synchronizaci
   na pozadí tato schránka přeskakuje, akce vyžadující přihlášení odmítne.
 - Režim schránky se po založení nemění. Chceš-li ji později připojit přihlášením,
   odeber ji a přidej znovu (uložené zprávy se smažou).
@@ -320,7 +361,7 @@ zprávu poslal, věc, datum dodání, stav. **Obsah ani přílohy nestahuje.**
 | Stav | Význam |
 |---|---|
 | **V schránce** | Zpráva dorazila do schránky, ale **není doručena** (nikdo ji dosud nečetl). Zobrazí se datum, kdy se doručí fikcí. |
-| **Doručeno (nejpozději …)** | Jen u zprávy, kterou aplikace zná **jen z e-mailového upozornění**, a po uplynutí doby pro doručení fikcí. Aplikace neví, jestli zprávu někdo otevřel dřív v portálu; nejpozději uvedeným dnem se **doručila fikcí**. Uložený stav zůstává *V schránce*. Přesný stav zjistíš nahráním doručenky nebo zprávy (ZFO). Zpráva se tím přestane počítat mezi nedoručené. |
+| **Doručeno (nejpozději …)** | Jen u zprávy, kterou aplikace zná **jen z e-mailového upozornění**: po uplynutí doby pro doručení fikcí, nebo když její soubory poslal **Portál občana** (posílá je až u doručené zprávy). Aplikace neví, jestli zprávu někdo otevřel dřív v portálu; nejpozději uvedeným dnem byla **doručená**. Uložený stav zůstává *V schránce*. Přesný stav zjistíš nahráním doručenky nebo zprávy (ZFO). Zpráva se tím přestane počítat mezi nedoručené. |
 | **Doručeno fikcí** | Uplynulo 10 dní (první pracovní den po nich) — právně doručeno. |
 | **Doručeno** | Přihlásil se oprávněný uživatel — právně doručeno. |
 | **Nedoručitelná** | Schránka adresáta byla znepřístupněna. |
@@ -348,13 +389,14 @@ uvidí:
 
 Co účetní **vidí**: název, typ a ID zpřístupněných schránek (ne přihlašovací údaje ani
 nastavení), jejich zprávy včetně stavu doručení a u zpráv, které už jsi otevřel nebo
-nahrál, také přílohy a podepsané ZFO ke stažení. Tečka u zprávy a filtr *Nepřečtené*
+nahrál, také přílohy a podepsané ZFO ke stažení. Vidí i přílohy, které poslal Portál
+občana a jsou přiřazené ke zprávě; nepřiřazené soubory vidí jen administrátor. Tečka u zprávy a filtr *Nepřečtené*
 ukazují zprávy, které jsi ještě neoznačil jako vyřízené.
 
 Co účetní **nesmí**: označit zprávu jako vyřízenou, zprávu otevřít a stáhnout (mohla by
-ji tím doručit), nahrát ZFO, odeslat zprávu nebo podání, měnit nastavení, přihlášení
-a e-mailová upozornění ani zaškrtnutí *Zobrazit účetní*. Zprávu, kterou nikdo dosud
-neotevřel, vidí bez příloh — otevřít ji může jen administrátor.
+ji tím doručit), nahrát ZFO, přiřazovat soubory z Portálu občana, odeslat zprávu nebo podání, měnit nastavení, přihlášení
+a e-mailová upozornění ani zaškrtnutí *Zobrazit účetní*. Zprávu, ke které aplikace
+soubory nemá, vidí bez příloh — otevřít ji může jen administrátor.
 
 Skrytá schránka a její zprávy pro účetní **neexistují**: server na ně odpovídá stejně,
 jako kdyby tam nikdy nebyly, a nezahrnuje je ani do zobrazení *Všechny schránky*.
@@ -485,6 +527,8 @@ Lhůta pro podání se plní dnem, kdy zpráva **dojde** správci daně — odes
 - E-mailová upozornění se berou jen z ověřeného odesílatele a s platným podpisem DKIM;
   hlavička *Authentication-Results* se nebere v úvahu, protože ji může napsat kdokoliv.
   E-maily s ověřovacím kódem aplikace nečte, neukládá ani nezapisuje do logu.
+- Soubory z Portálu občana se ukládají do databáze aplikace (a do jejích záloh). Přiřadit
+  je ke zprávě nebo přiřazení zrušit smí jen administrátor a obojí se zapíše do auditu.
 
 ## Příkazová řádka
 
@@ -512,6 +556,7 @@ až s `--allow-delivery`. Nikdy nestahuje obsah ani nic neodesílá.
 | *Chybí právo …* | Přihlášení nemá potřebné právo v ISDS; uprav práva v portálu a spusť **Ověřit připojení**. |
 | *Odmítnuto pro neplatný podpis* (e-mailová upozornění) | E-mail neprošel ověřením DKIM: nepřišel od systému datových schránek, nebo ho cestou upravil mezilehlý server (některé přeposílací služby mění obsah). Používej přímé doručení na IMAP schránku. |
 | *Upozornění pro schránku, která není přidaná* | Upozornění je pro jinou schránku, než máš v aplikaci. Přidej ji (**Přidat schránku → Jen e-mailová upozornění**), načte se při dalším běhu. |
+| U zprávy chybí přílohy z Portálu občana | Portál je posílá až po **doručení** zprávy, někdy s odstupem. Zkontroluj, že e-mail dorazil do složky, kterou aplikace čte. V detailu zprávy se podívej, jestli aplikace nenabízí soubory k ručnímu přiřazení. |
 | *Nečitelných upozornění* | E-mail má tvar, který aplikace nezná. Zpráva se nezaložila; zkontroluj ji v portálu. |
 | *Podpis souboru ZFO se nepodařilo ověřit* (Nahrát ZFO) | Soubor je poškozený nebo ho někdo po stažení upravil (třeba ho otevřel a uložil jiný program). Stáhni ho z portálu znovu a nahraj původní soubor. |
 | *Zpráva nepatří k žádné připojené schránce* (Nahrát ZFO) | Ani odesílatelem, ani příjemcem zprávy není žádná schránka přidaná v aplikaci. Přidej schránku, nebo nahraj správný soubor. |

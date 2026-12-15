@@ -84,6 +84,10 @@ while (($line = fgets($conn)) !== false) {
                     $out .= 'RFC822.HEADER {' . strlen($header) . "}\r\n" . $header . ' ';
                 } elseif ($item === 'RFC822.TEXT') {
                     $out .= 'RFC822.TEXT {' . strlen($text) . "}\r\n" . $text . ' ';
+                } elseif ($item === 'BODY.PEEK[TEXT]') {
+                    $out .= 'BODY[TEXT] {' . strlen($text) . "}\r\n" . $text . ' ';   // the answer drops the ".PEEK"
+                } elseif ($item === 'RFC822.SIZE') {
+                    $out .= 'RFC822.SIZE ' . strlen($raw) . ' ';
                 }
             }
             $send($out . "UID $uid)\r\n");

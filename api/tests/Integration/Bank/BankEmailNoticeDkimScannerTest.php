@@ -219,6 +219,11 @@ final class BankEmailNoticeDkimScannerTest extends TestCase
                 return $this->messages;
             }
 
+            public function latestWithBodies(array $settings, int $limit, \Closure $wantsBody, int $maxBytes): array
+            {
+                throw new \LogicException('not used by the bank notices');
+            }
+
             public function test(array $settings): array
             {
                 return ['ok' => true, 'message' => 'ok'];

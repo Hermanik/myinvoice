@@ -14,6 +14,8 @@ final class FakeNoticeMailbox implements ImapMailboxClientInterface
     public array $messages = [];
     /** @var list<array{settings:array<string,mixed>, limit:int}> */
     public array $reads = [];
+    /** @var list<?string> Message-IDs of the e-mails whose body was downloaded */
+    public array $bodies = [];
     public int $postProcessed = 0;
     public ?\Throwable $failWith = null;
 
@@ -25,11 +27,22 @@ final class FakeNoticeMailbox implements ImapMailboxClientInterface
 
     public function latest(array $settings, int $limit): array
     {
+        throw new \LogicException('The data box watcher must not download every body again and again.');
+    }
+
+    public function latestWithBodies(array $settings, int $limit, \Closure $wantsBody, int $maxBytes): array
+    {
         $this->reads[] = ['settings' => $settings, 'limit' => $limit];
         if ($this->failWith !== null) {
             throw $this->failWith;
         }
-        return $this->messages;
+        return array_map(function (BankEmailNoticeMessage $m) use ($wantsBody, $maxBytes): BankEmailNoticeMessage {
+            if ($wantsBody($m->messageId) && strlen($m->raw) <= $maxBytes) {
+                $this->bodies[] = $m->messageId;
+                return $m;
+            }
+            return new BankEmailNoticeMessage($m->uid, $m->messageId, $m->date, $m->sender, $m->subject, '', '', rawHeader: $m->rawHeader);
+        }, $this->messages);
     }
 
     public function test(array $settings): array

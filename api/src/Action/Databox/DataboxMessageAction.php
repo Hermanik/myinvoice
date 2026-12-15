@@ -25,6 +25,8 @@ use Psr\Http\Message\UploadedFileInterface;
  *   GET  /api/databox/messages/{id}/attachments/{index}
  *   GET  /api/databox/messages/{id}/zfo?kind=zfo|delivery_zfo
  *   POST /api/databox/messages/{id}/acknowledge
+ *   PUT  /api/databox/messages/{id}/portal-email        {email_id}: the files mailed by the citizen portal belong to this message
+ *   DELETE /api/databox/messages/{id}/portal-email      they do not
  *   POST /api/databox/messages/{id}/receipt             re-read the delivery receipt of a sent message
  *   POST /api/databox/import-zfo                        multipart files[]: signed messages / delivery receipts downloaded from the portal
  *                                                       -> {results:[{name, outcome, reason, ...}]}; verifies, never talks to ISDS
@@ -95,6 +97,25 @@ final class DataboxMessageAction extends DataboxActionBase
         return $this->run($request, $response, function (int $sid, int $uid) use ($response, $args): Response {
             $this->messages->acknowledge($sid, (int) $args['id'], $uid);
             return Json::ok($response, ['acknowledged' => true]);
+        });
+    }
+
+    public function assignPortalEmail(Request $request, Response $response, array $args): Response
+    {
+        return $this->run($request, $response, function (int $sid) use ($request, $response, $args): Response {
+            $emailId = (int) ($this->body($request)['email_id'] ?? 0);
+            $detail = $this->messages->assignPortalEmail($sid, (int) $args['id'], $emailId);
+            $this->audit($request, 'databox.portal_email_assigned', (int) $args['id'], ['dm_id' => $detail['dm_id'], 'email_id' => $emailId]);
+            return Json::ok($response, $detail);
+        });
+    }
+
+    public function unassignPortalEmail(Request $request, Response $response, array $args): Response
+    {
+        return $this->run($request, $response, function (int $sid) use ($request, $response, $args): Response {
+            $detail = $this->messages->unassignPortalEmail($sid, (int) $args['id']);
+            $this->audit($request, 'databox.portal_email_unassigned', (int) $args['id'], ['dm_id' => $detail['dm_id']]);
+            return Json::ok($response, $detail);
         });
     }
 

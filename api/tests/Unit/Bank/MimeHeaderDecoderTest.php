@@ -8,14 +8,14 @@ use MyInvoice\Service\Bank\EmailNotice\MimeHeaderDecoder;
 use PHPUnit\Framework\TestCase;
 
 /**
- * issue #58: hlavičky avíz (Subject/From) musí zachovat diakritiku bez ohledu
- * na to, zda dorazí jako RFC 2047 encoded-word nebo jako raw 8-bit (windows-1250).
+ * issue #58: the headers of a notice (Subject/From) keep their diacritics whether they arrive as an RFC 2047
+ * encoded-word or as raw 8-bit text (windows-1250).
  */
 final class MimeHeaderDecoderTest extends TestCase
 {
     public function testKeepsValidUtf8LiteralHeader(): void
     {
-        // Dřív: iconv_mime_decode literal text bral jako us-ascii → „SOB"/„Avzo".
+        // iconv_mime_decode used to take literal text for us-ascii: "SOB" / "Avzo".
         self::assertSame('ČSOB <noreply@csob.cz>', MimeHeaderDecoder::decode('ČSOB <noreply@csob.cz>'));
         self::assertSame('Moje info - Avízo', MimeHeaderDecoder::decode('Moje info - Avízo'));
     }
@@ -35,6 +35,18 @@ final class MimeHeaderDecoderTest extends TestCase
         // =?windows-1250?Q?Moje_info_-_Av=EDzo?=  (í = 0xED)
         $encoded = '=?windows-1250?Q?Moje_info_-_Av=EDzo?=';
         self::assertSame('Moje info - Avízo', MimeHeaderDecoder::decode($encoded));
+    }
+
+    public function testJoinsACharacterSplitBetweenTwoEncodedWords(): void
+    {
+        $text = 'Portál občana – notifikace: nová datová zpráva';
+        $cut = (int) strpos($text, 'nová') + 4; // in the middle of the two bytes of "á"
+        $b = '=?utf-8?B?' . base64_encode(substr($text, 0, $cut)) . '?= =?utf-8?B?' . base64_encode(substr($text, $cut)) . '?=';
+        self::assertSame($text, MimeHeaderDecoder::decode($b));
+        self::assertSame('"' . $text . '" <a@example.cz>', MimeHeaderDecoder::decode('"' . $b . '" <a@example.cz>'), 'the text around is kept');
+
+        self::assertSame('Avízo', MimeHeaderDecoder::decode('=?UTF-8?Q?Av=C3?= =?UTF-8?Q?=ADzo?='));
+        self::assertSame('Avízo ABC', MimeHeaderDecoder::decode('=?windows-1250?Q?Av=EDzo_?= =?UTF-8?B?QUJD?='), 'words of different charsets stay apart');
     }
 
     public function testDecodesUtf8EncodedWord(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyInvoice\Service\Bank\EmailNotice;
 
+use MyInvoice\Service\Bank\EmailNotice\Dkim\DkimMessage;
 use MyInvoice\Service\Bank\EmailNotice\Dkim\DkimVerifier;
 use MyInvoice\Service\Bank\EmailNotice\Dkim\DomainAlignment;
 
@@ -29,6 +30,7 @@ final class EmailAuthenticationVerifier
      * @param ?string $trustedAuthServId authserv-id of the receiving server whose A-R header may be trusted; null/empty = trust none.
      * @param string $rawHeader Raw header block of the message (empty = not captured).
      * @param string $rawBody Raw, undecoded body.
+     * @param int $maxBodyBytes Largest body our own DKIM check accepts.
      */
     public function verify(
         array $authResults,
@@ -36,6 +38,7 @@ final class EmailAuthenticationVerifier
         ?string $trustedAuthServId = null,
         string $rawHeader = '',
         string $rawBody = '',
+        int $maxBodyBytes = DkimMessage::MAX_BODY_BYTES,
     ): EmailAuthResult {
         $trustedAuthServId = trim((string) $trustedAuthServId);
         if ($trustedAuthServId !== '') {
@@ -51,7 +54,7 @@ final class EmailAuthenticationVerifier
         if ($rawHeader === '') {
             return new EmailAuthResult(AuthVerdict::Fail, AuthMethod::DkimLocal, 'dkim_no_raw_message');
         }
-        $result = $this->dkim->verify($rawHeader, $rawBody, $expectedDomain);
+        $result = $this->dkim->verify($rawHeader, $rawBody, $expectedDomain, $maxBodyBytes);
         return new EmailAuthResult(
             $result->pass ? AuthVerdict::Pass : ($result->retry ? AuthVerdict::Deferred : AuthVerdict::Fail),
             AuthMethod::DkimLocal,

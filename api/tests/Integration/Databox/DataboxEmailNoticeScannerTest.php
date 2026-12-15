@@ -12,9 +12,11 @@ use MyInvoice\Service\Databox\DeliveryDates;
 use MyInvoice\Service\Databox\EmailNotice\DataboxEmailNoticeScanner;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeAuthenticator;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeParser;
+use MyInvoice\Service\Databox\EmailNotice\PortalNoticeParser;
 use MyInvoice\Tests\Support\Databox\DatovkaNoticeFixtures as F;
 use MyInvoice\Tests\Support\Databox\DataboxIntegrationTestCase;
 use MyInvoice\Tests\Support\Databox\FakeNoticeMailbox;
+use MyInvoice\Tests\Support\Databox\PortalNoticeFixtures;
 use MyInvoice\Tests\Support\Databox\RecordingEmailNoticeAlert;
 use MyInvoice\Tests\Support\Dkim\ArrayDkimKeyResolver;
 use MyInvoice\Tests\Support\Dkim\DkimTestSigner;
@@ -71,7 +73,7 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         $this->notices->saveSettings($this->supplierId, $this->accountId, 'Datovka', true, 'alerts@example.invalid');
 
         $this->mailbox = new FakeNoticeMailbox();
-        $this->dns = new ArrayDkimKeyResolver(['20230317._domainkey.datovka.gov.cz' => [self::$key['txt']]]);
+        $this->dns = new ArrayDkimKeyResolver(['20230317._domainkey.datovka.gov.cz' => [self::$key['txt']], PortalNoticeFixtures::ZONE => [self::$key['txt']]]);
         $this->alert = new RecordingEmailNoticeAlert();
         $this->scanner = new DataboxEmailNoticeScanner(
             $this->notices,
@@ -81,6 +83,8 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
             new DatovkaNoticeAuthenticator(new EmailAuthenticationVerifier(new DkimVerifier($this->dns, new FixedClock('2026-11-09 10:00:00 UTC')))),
             $this->boxes,
             $this->messages,
+            new PortalNoticeParser(),
+            $this->portalEmails,
             $this->alert,
             new NullLogger(),
         );
@@ -532,5 +536,98 @@ final class DataboxEmailNoticeScannerTest extends DataboxIntegrationTestCase
         self::assertSame('error', $summary['status']);
         self::assertSame('Není vybraný IMAP účet.', $summary['message']);
         self::assertSame([], $this->mailbox->reads);
+    }
+
+    /** A genuine, signed e-mail of the citizen portal with the files of a message. @param array<string,mixed> $options */
+    private static function portal(array $options = []): string
+    {
+        return PortalNoticeFixtures::signed(PortalNoticeFixtures::raw($options), self::$key);
+    }
+
+    public function testTheFilesMailedByTheCitizenPortalEndUpWithTheAnnouncedMessage(): void
+    {
+        $box = $this->connectEmailBox();
+        $content = random_bytes(3000);
+        $this->mailbox->fill([
+            self::portal(['message_id' => '<p-1@example.invalid>', 'date' => '9 Nov 2026 08:45:00 +0000', 'files' => ['Rozhodnutí č. 1.pdf' => $content, 'b.xml' => '<b/>']]),
+            $this->genuine(['message_id' => '<n-1@example.invalid>', 'date' => 'Mon, 09 Nov 2026 09:30:00 +0100']),
+        ]);
+
+        $summary = $this->scan();
+
+        self::assertSame('ok', $summary['status'], (string) $summary['message']);
+        self::assertNull($summary['message']);
+        self::assertSame([1, 1, 1, 0, 2], [$summary['created'], $summary['portal_stored'], $summary['portal_assigned'], $summary['portal_waiting'], $summary['linked']]);
+        self::assertSame(1, $summary['alerts_sent'], 'the files are no second news');
+        self::assertSame(['linked', 'portal_stored'], [$this->logRow('<p-1@example.invalid>')['status'], $this->logRow('<p-1@example.invalid>')['detail']]);
+
+        $message = $this->stored($box['id']);
+        self::assertSame('2026-11-09 09:45:00', $message['portal_sent_at'], 'the signed date in the application time zone');
+        self::assertNull($message['acknowledged_at']);
+        $detail = $this->messageService->detail($this->supplierId, $message['id']);
+        self::assertSame(['Rozhodnutí č. 1.pdf', 'b.xml'], array_column($detail['attachments'], 'name'));
+        self::assertSame('only_candidate', $detail['portal_match_basis']);
+        self::assertSame($content, $this->messageService->attachment($this->supplierId, $message['id'], 0)['bytes']);
+
+        // The next run reads the headers only, a copy under another Message-ID is recognised by its content.
+        $this->mailbox->bodies = [];
+        $again = $this->scan();
+        self::assertSame(2, $again['known_skipped']);
+        self::assertSame([], $this->mailbox->bodies);
+        $copy = str_replace('p-1@example.invalid', 'p-2@example.invalid', $this->mailbox->messages[0]->rawHeader) . $this->mailbox->messages[0]->raw;
+        $this->mailbox->fill([$copy]);
+        self::assertSame(0, $this->scan()['portal_stored']);
+        self::assertSame('already_known', $this->logRow('<p-2@example.invalid>')['detail']);
+    }
+
+    public function testFilesThatArriveBeforeTheNoticeWaitForIt(): void
+    {
+        $box = $this->connectEmailBox();
+        $portal = self::portal(['date' => '9 Nov 2026 08:45:00 +0000']);
+        $this->mailbox->fill([$portal]);
+
+        $summary = $this->scan();
+        self::assertSame(1, $summary['portal_waiting']);
+        self::assertStringContainsString('z Portálu občana', (string) $summary['message']);
+
+        $this->mailbox->fill([$portal, $this->genuine(['date' => 'Mon, 09 Nov 2026 09:30:00 +0100'])]);
+        $summary = $this->scan();
+        self::assertSame([1, 0], [$summary['portal_assigned'], $summary['portal_waiting']]);
+        self::assertSame('only_candidate', $this->portalEmails->ofMessage($this->stored($box['id'])['id'])['match_basis'] ?? null);
+    }
+
+    public function testUnprovenOrUnreadablePortalEmailsStoreNothing(): void
+    {
+        $box = $this->connectEmailBox();
+        $this->mailbox->fill([
+            PortalNoticeFixtures::raw(['message_id' => '<unsigned@example.invalid>']),
+            self::portal(['message_id' => '<unknown@example.invalid>', 'box' => 'zzz9999']),
+            self::portal(['message_id' => '<text@example.invalid>', 'text' => 'Jiný text.']),
+            self::portal(['message_id' => '<other@example.invalid>', 'text' => 'Ověřovací kód 123456', 'files' => []]),
+        ]);
+
+        $summary = $this->scan();
+
+        self::assertSame([1, 1, 1, 1, 0], [$summary['rejected'], $summary['unknown_box'], $summary['parse_failed'], $summary['ignored'], $summary['portal_stored']]);
+        self::assertSame('dkim_no_signature', $this->logRow('<unsigned@example.invalid>')['detail']);
+        self::assertStringNotContainsString('123456', json_encode($this->logRow('<other@example.invalid>'), JSON_THROW_ON_ERROR));
+        self::assertSame([], $this->portalEmails->waitingFor($box['id'], '2000-01-01 00:00:00'));
+
+        // Both outcomes that can still change are read again, the settled ones are not.
+        $this->mailbox->bodies = [];
+        $this->scan();
+        self::assertSame(['<unknown@example.invalid>', '<text@example.invalid>'], $this->mailbox->bodies);
+    }
+
+    public function testATemporaryDnsFailureLeavesThePortalEmailForTheNextRun(): void
+    {
+        $this->connectEmailBox();
+        $this->dns->zone[PortalNoticeFixtures::ZONE] = null;
+        $this->mailbox->fill([self::portal(['message_id' => '<dns@example.invalid>'])]);
+        self::assertSame(1, $this->scan()['auth_deferred']);
+        self::assertNull($this->logRow('<dns@example.invalid>'));
+
+        $this->dns->zone[PortalNoticeFixtures::ZONE] = [self::$key['txt']];
+        self::assertSame(1, $this->scan()['portal_stored']);
     }
 }

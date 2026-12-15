@@ -643,6 +643,8 @@ final class Routes
         $app->get    ('/api/databox/messages/{id:[0-9]+}/attachments/{index:[0-9]+}', [DataboxMessageAction::class, 'attachment']);
         $app->get    ('/api/databox/messages/{id:[0-9]+}/zfo',                 [DataboxMessageAction::class, 'zfo']);
         $app->post   ('/api/databox/messages/{id:[0-9]+}/acknowledge',         [DataboxMessageAction::class, 'acknowledge']);
+        $app->put    ('/api/databox/messages/{id:[0-9]+}/portal-email',        [DataboxMessageAction::class, 'assignPortalEmail']);
+        $app->delete ('/api/databox/messages/{id:[0-9]+}/portal-email',        [DataboxMessageAction::class, 'unassignPortalEmail']);
         $app->post   ('/api/databox/messages/{id:[0-9]+}/receipt',             [DataboxMessageAction::class, 'refreshReceipt']);
         $app->post   ('/api/databox/import-zfo',                              [DataboxMessageAction::class, 'importZfo']);
         $app->post   ('/api/databox/messages/prepare',                         [DataboxSendAction::class, 'prepare']);

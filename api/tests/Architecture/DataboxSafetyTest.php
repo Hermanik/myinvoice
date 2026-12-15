@@ -99,6 +99,8 @@ final class DataboxSafetyTest extends TestCase
             'replace a login' => ['PUT', '/api/databox/boxes/4/credentials/sync'],
             'acknowledge a message' => ['POST', '/api/databox/messages/12/acknowledge'],
             'refresh a receipt' => ['POST', '/api/databox/messages/12/receipt'],
+            'assign files of the citizen portal' => ['PUT', '/api/databox/messages/12/portal-email'],
+            'take them away' => ['DELETE', '/api/databox/messages/12/portal-email'],
             'links of filings' => ['GET', '/api/databox/submissions/links'],
         ];
         return array_filter($routes, static fn (array $route): bool => !in_array($route, $read, true));
@@ -363,7 +365,9 @@ final class DataboxSafetyTest extends TestCase
             }
         }
         $client = (string) file_get_contents(self::SRC . '/Service/Bank/EmailNotice/WebklexImapMailboxClient.php');
-        self::assertStringContainsString('->leaveUnread()', $client, 'the shared mailbox client reads without marking messages');
+        self::assertStringContainsString('->query()', $client);
+        self::assertSame(substr_count($client, '->query()'), preg_match_all('/->query\(\)(\s*->all\(\))?\s*->leaveUnread\(\)/', $client), 'every query of the shared mailbox client leaves the messages unread');
+        self::assertStringContainsString("fetch(['BODY.PEEK[TEXT]',", $client, 'a body downloaded on demand does not mark the message either');
     }
 
     public function testTheEmailWatcherOnlyImportsAfterTheAuthenticityCheck(): void
@@ -372,6 +376,11 @@ final class DataboxSafetyTest extends TestCase
         self::assertSame(1, substr_count($source, '->insertFromEmailNotice('), 'a single place creates messages');
         self::assertLessThan(strpos($source, '->insertFromEmailNotice('), strpos($source, '$this->authenticator->verify('));
         self::assertLessThan(strpos($source, '->insertFromEmailNotice('), strpos($source, '!$auth->passed()'));
+
+        $portal = substr($source, (int) strpos($source, 'function processPortal('));
+        self::assertSame(1, substr_count($source, '$this->portalEmails->store('), 'a single place stores files mailed by the citizen portal');
+        self::assertLessThan(strpos($portal, '$this->portalEmails->store('), strpos($portal, '$this->authenticator->verifyPortal('));
+        self::assertLessThan(strpos($portal, '$this->portalEmails->store('), strpos($portal, '!$auth->passed()'));
     }
 
     /**

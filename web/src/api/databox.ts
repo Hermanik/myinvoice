@@ -6,7 +6,8 @@ export type SyncState = 'ok' | 'opt_in' | 'blocked_delivers' | 'blocked_no_list'
 /** `email` = watched through the notification e-mails of the data box system only: no login, no ISDS call. */
 export type ConnectionMode = 'isds' | 'email'
 /** `delivered_presumed` = known from a notification e-mail only and past its fiction day: delivered at the latest (the stored state stays "in box"). */
-export type MessageState = 'in_box' | 'fiction' | 'delivered' | 'delivered_presumed' | 'undeliverable' | 'erased' | 'rejected' | 'other' | 'unknown'
+/** `delivered_portal` = the same, proven by the files the citizen portal (Portál občana) mailed: it sends them only after the delivery. */
+export type MessageState = 'in_box' | 'fiction' | 'delivered' | 'delivered_presumed' | 'delivered_portal' | 'undeliverable' | 'erased' | 'rejected' | 'other' | 'unknown'
 /** Where a stored message came from: the data box system, a notification e-mail or an uploaded signed ZFO. */
 export type MessageSource = 'isds' | 'email' | 'zfo'
 
@@ -95,6 +96,13 @@ export interface EmailNoticeSettings {
 
 export interface EmailSettingsResponse { settings: EmailNoticeSettings; imap_accounts: EmailImapAccount[] }
 
+/** One e-mail of the citizen portal whose message the application could not tell. */
+export interface PortalEmail {
+  id: number
+  sent_at: string
+  files: Array<{ index: number; name: string; size: number }>
+}
+
 export interface EmailScanSummary {
   status: 'ok' | 'error'
   message: string | null
@@ -109,6 +117,10 @@ export interface EmailScanSummary {
   /** Notices whose fiction day was already over: stored as dealt with, no alert (a subset of `created`). */
   historical: number
   auth_deferred: number
+  /** E-mails of the citizen portal with the files of a message: newly stored, assigned to a message, still without one. */
+  portal_stored: number
+  portal_assigned: number
+  portal_waiting: number
   alerts_sent: number
   alert_errors: number
   errors: number
@@ -154,12 +166,20 @@ export interface DataboxMessage {
   has_delivery_info: boolean
   tax_office_hints: TaxOfficeHint[]
   state: MessageState
-  /** Set with `state = delivered_presumed`: the day the message was delivered by fiction at the latest. */
+  /** Set with `state = delivered_presumed` / `delivered_portal`: the day the message was delivered at the latest. */
   presumed_delivery_date: string | null
 }
 
 export interface MessageDetail extends DataboxMessage {
   attachments: null | Array<{ index: number; name: string; mime: string | null; meta_type: string | null; size: number }>
+  /** `zfo` = of the signed message, `portal` = mailed by the citizen portal */
+  attachments_source: 'zfo' | 'portal' | null
+  /** When the citizen portal mailed the files. */
+  portal_sent_at: string | null
+  /** Why the files from the portal belong to this message (its e-mail names the box only). */
+  portal_match_basis: 'acceptance_time' | 'only_candidate' | 'manual' | null
+  /** E-mails of the portal that may belong to this message; the owner has to decide. */
+  portal_waiting: PortalEmail[]
   receipt: null | { events: Array<{ time: string; text: string }> }
   open: {
     stored: boolean
@@ -318,6 +338,9 @@ export const databoxApi = {
   openMessage: (id: number, acknowledge = false) =>
     api.post<MessageDetail>(`/databox/messages/${id}/open`, { acknowledge_delivery: acknowledge }).then(r => r.data),
   acknowledge: (id: number) => api.post(`/databox/messages/${id}/acknowledge`).then(r => r.data),
+  assignPortalEmail: (id: number, emailId: number) =>
+    api.put<MessageDetail>(`/databox/messages/${id}/portal-email`, { email_id: emailId }).then(r => r.data),
+  unassignPortalEmail: (id: number) => api.delete<MessageDetail>(`/databox/messages/${id}/portal-email`).then(r => r.data),
   fetchReceipt: (id: number) => api.post<MessageDetail>(`/databox/messages/${id}/receipt`).then(r => r.data),
   attachmentUrl: (id: number, index: number) => databoxDownloadUrl(`/messages/${id}/attachments/${index}`),
   zfoUrl: (id: number, kind?: 'delivery_zfo') => databoxDownloadUrl(`/messages/${id}/zfo${kind ? `?kind=${kind}` : ''}`),

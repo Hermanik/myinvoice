@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyInvoice\Tests\Unit\Service\Databox\EmailNotice;
 
+use MyInvoice\Service\Bank\EmailNotice\BankEmailNoticeMessage;
 use MyInvoice\Service\Bank\EmailNotice\Dkim\DkimVerifier;
 use MyInvoice\Service\Bank\EmailNotice\EmailAuthenticationVerifier;
 use MyInvoice\Service\Bank\EmailNotice\EmailNoticeTextNormalizer;
@@ -12,6 +13,7 @@ use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeAuthenticator;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeParse;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeParser;
 use MyInvoice\Tests\Support\Databox\DatovkaNoticeFixtures as F;
+use MyInvoice\Tests\Support\Databox\PortalNoticeFixtures;
 use MyInvoice\Tests\Support\Dkim\ArrayDkimKeyResolver;
 use MyInvoice\Tests\Support\Dkim\DkimTestSigner;
 use MyInvoice\Tests\Support\FixedClock;
@@ -54,5 +56,56 @@ final class DatovkaNoticeImapRoundTripTest extends TestCase
         $result = $auth->verify($message->sender, $message->rawHeader, $message->raw);
         self::assertTrue($result->passed(), $result->detail);
         self::assertSame('dkim_local_pass:datovka.gov.cz', $result->detail);
+    }
+
+    /** @return array<string,mixed> */
+    private static function settings(FakeImapServer $server): array
+    {
+        return [
+            'host' => '127.0.0.1', 'port' => $server->port, 'encryption' => 'none', 'validate_cert' => false,
+            'username' => 'user', 'password' => 'secret', 'folder' => 'INBOX', 'require_email_auth' => true,
+        ];
+    }
+
+    public function testOnlyTheWantedBodiesAreDownloadedAndTheyArriveByteForByte(): void
+    {
+        $portal = PortalNoticeFixtures::signed(PortalNoticeFixtures::raw(['message_id' => '<rt-3@example.invalid>', 'files' => ['a (b) "c".pdf' => random_bytes(200_000)]]), DkimTestSigner::rsaKey(2048));
+        $raws = [
+            4 => F::raw(['message_id' => '<rt-1@example.invalid>']),
+            5 => str_replace("Message-ID: <rt-2@example.invalid>\r\n", '', F::raw(['message_id' => '<rt-2@example.invalid>'])),
+            6 => $portal,
+        ];
+        $server = new FakeImapServer($raws);
+        $asked = [];
+
+        $messages = (new WebklexImapMailboxClient(new EmailNoticeTextNormalizer()))->latestWithBodies(
+            self::settings($server),
+            10,
+            static function (?string $id) use (&$asked): bool {
+                $asked[] = $id;
+                return $id !== 'rt-1@example.invalid';
+            },
+            1_000_000,
+        );
+
+        self::assertSame(['rt-3@example.invalid', null, 'rt-1@example.invalid'], $asked);
+        self::assertSame([6, 5, 4], array_map(static fn (BankEmailNoticeMessage $m): ?int => $m->uid, $messages), 'newest first');
+        self::assertSame($raws[6], $messages[0]->rawHeader . $messages[0]->raw);
+        self::assertSame($raws[5], $messages[1]->rawHeader . $messages[1]->raw);
+        self::assertSame('', $messages[2]->raw);
+        self::assertSame('rt-1@example.invalid', $messages[2]->messageId);
+        self::assertStringContainsString('notifikace@datovka.gov.cz', $messages[2]->sender);
+    }
+
+    public function testLargeEmailsAreLimitedInSizeAndInNumberPerRead(): void
+    {
+        $mail = static fn (string $id, int $size): string => PortalNoticeFixtures::raw(['message_id' => "<{$id}@example.invalid>", 'files' => ['a.pdf' => str_repeat('a', $size)]]);
+        $server = new FakeImapServer([1 => $mail('huge', 90_000), 2 => $mail('first', 30_000), 3 => $mail('second', 30_000), 4 => $mail('third', 30_000), 5 => $mail('notice', 100)]);
+
+        $messages = (new WebklexImapMailboxClient(new EmailNoticeTextNormalizer()))->latestWithBodies(self::settings($server), 10, static fn (): bool => true, 100_000);
+
+        self::assertSame([5, 3, 2, 1], array_map(static fn (BankEmailNoticeMessage $m): ?int => $m->uid, $messages), 'the third one waits for the next read, the small one after it does not');
+        self::assertSame('', $messages[3]->raw, 'too large on its own: listed, but not downloaded');
+        self::assertNotContains('', array_map(static fn (BankEmailNoticeMessage $m): string => $m->raw, array_slice($messages, 0, 3)));
     }
 }

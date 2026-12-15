@@ -22,7 +22,10 @@ final class DataboxMessageRepository
         m.last_seen_at, m.acknowledged_at, m.acknowledged_by, m.delivery_info_at, m.sent_by, m.sent_payload_json,
         EXISTS (SELECT 1 FROM databox_message_files f WHERE f.message_id = m.id AND f.kind = \'zfo\') AS has_zfo,
         EXISTS (SELECT 1 FROM databox_message_files f WHERE f.message_id = m.id AND f.kind = \'delivery_zfo\') AS has_delivery_zfo,
-        (m.delivery_info_xml IS NOT NULL) AS has_delivery_info';
+        (m.delivery_info_xml IS NOT NULL) AS has_delivery_info, ' . self::PORTAL_SENT_AT;
+
+    /** When the citizen portal mailed the files of the message, NULL = it did not (or the e-mail still waits to be assigned). */
+    private const PORTAL_SENT_AT = '(SELECT p.sent_at FROM databox_portal_emails p WHERE p.message_id = m.id) AS portal_sent_at';
 
     /** Keeps the state of a row that is further along (4 in box, 5 fiction, 6 delivered, 7 read) than the one being written. */
     private const FORWARD_ONLY_STATUS = 'CASE WHEN VALUES(status) IS NULL THEN status WHEN status IN (%1$s) AND VALUES(status) IN (%1$s)'
@@ -358,8 +361,8 @@ final class DataboxMessageRepository
 
     /**
      * Unread received messages of the supplier for the dashboard feed. "Undelivered" counts the messages in state 4 except
-     * those that exist only as a notification e-mail and whose fiction day has passed: they are presumed delivered
-     * ({@see DeliveryDates::presumedDeliveryDate()}).
+     * those that exist only as a notification e-mail and are presumed delivered, by fiction or opened in the citizen portal
+     * ({@see DeliveryDates::presumedDelivery()}).
      *
      * @return array{unread:int, tax_office:int, undelivered:int, box_id:?int, latest_tax_office_annotation:?string}
      */
@@ -378,7 +381,7 @@ final class DataboxMessageRepository
 
         // Whether the fiction day of a message known from a notice has passed depends on the Czech working days: decided here.
         $notices = $this->db->pdo()->prepare(
-            "SELECT m.status, m.source, m.delivery_time, m.allow_subst_delivery
+            'SELECT m.status, m.source, m.delivery_time, m.allow_subst_delivery, ' . self::PORTAL_SENT_AT . "
                FROM databox_messages m JOIN databoxes b ON b.id = m.databox_id
               WHERE {$scope} AND m.status = 4 AND m.source = 'email'"
         );
@@ -386,7 +389,7 @@ final class DataboxMessageRepository
         $undelivered = (int) ($row['undelivered'] ?? 0);
         $now = new \DateTimeImmutable();
         foreach ($notices->fetchAll(\PDO::FETCH_ASSOC) as $notice) {
-            if (DeliveryDates::presumedDeliveryDate($this->normalize($notice), $now) !== null) {
+            if (DeliveryDates::presumedDelivery($this->normalize($notice), $now) !== null) {
                 $undelivered--;
             }
         }

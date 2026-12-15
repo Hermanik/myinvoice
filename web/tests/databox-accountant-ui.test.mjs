@@ -69,7 +69,7 @@ test('the message detail offers the accountant no way to open, fetch a receipt o
   assert.match(detail, /<div v-if="isReceived && !readOnly" class="space-y-2">/, 'the open block, its settings link and portal link')
   assert.match(detail, /<button v-if="!isReceived && !readOnly"[^>]*@click="loadReceipt">/)
   assert.match(detail, /<button v-if="isReceived && !readOnly && !detail\.acknowledged_at"[^>]*@click="acknowledge">/)
-  assert.match(detail, /v-if="readOnly && !detail\.open\.stored"[^>]*data-test="not-opened-read-only"/)
+  assert.match(detail, /v-if="readOnly && !hasContent"[^>]*data-test="not-opened-read-only"/)
   // Stored files stay downloadable.
   assert.match(detail, /databoxApi\.attachmentUrl\(detail\.id, a\.index\)/)
   assert.match(detail, /<a v-if="detail\.has_zfo" :href="databoxApi\.zfoUrl\(detail\.id\)"/)
