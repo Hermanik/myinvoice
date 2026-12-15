@@ -9,7 +9,7 @@ import { databoxErrorMessage, errorCode, formatDateTime, stateBadgeClass, stateH
 import OpenConfirmModal from './OpenConfirmModal.vue'
 
 const props = defineProps<{ messageId: number; readOnly?: boolean }>()
-const emit = defineEmits<{ (e: 'close'): void; (e: 'changed', d: MessageDetail): void }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'changed', d: MessageDetail): void; (e: 'files-moved'): void }>()
 const { t, te } = useI18n()
 const toast = useToast()
 
@@ -44,9 +44,11 @@ const isReceived = computed(() => detail.value?.direction === 'received')
 const capableMissing = computed(() => detail.value?.open.has_capable_login === false)
 const openBlocked = computed(() => detail.value?.open.blocked_reason ?? null)
 // A box watched by notification e-mails has no login: its messages can only be opened in the data box portal.
-// A message already stored (uploaded as a ZFO) needs no opening at all.
-const emailOnly = computed(() => detail.value?.open.email_only === true && !detail.value.open.stored)
-const canOpen = computed(() => isReceived.value && !emailOnly.value && !detail.value?.open.stored && !capableMissing.value && !openBlocked.value)
+const emailBox = computed(() => detail.value?.open.email_only === true)
+// A message whose content is here (uploaded as a ZFO or mailed by the citizen portal) needs no pointer to the portal.
+const hasContent = computed(() => !!detail.value?.attachments_source)
+const emailOnly = computed(() => emailBox.value && !hasContent.value)
+const canOpen = computed(() => isReceived.value && !emailBox.value && !detail.value?.open.stored && !capableMissing.value && !openBlocked.value)
 
 // Opening: warn first when it would deliver the message; only the confirmation path passes acknowledged=true.
 function openClick() {
@@ -84,6 +86,13 @@ async function simple(fn: () => Promise<unknown>, after?: () => void) {
 }
 
 const acknowledge = () => simple(() => databoxApi.acknowledge(props.messageId), load)
+// Settling one e-mail can settle others too, so the state of other messages in the list may change as well.
+const moveFiles = (request: () => Promise<MessageDetail>) => simple(async () => {
+  apply(await request())
+  emit('files-moved')
+})
+const assignPortalEmail = (emailId: number) => moveFiles(() => databoxApi.assignPortalEmail(props.messageId, emailId))
+const unassignPortalEmail = () => moveFiles(() => databoxApi.unassignPortalEmail(props.messageId))
 const loadReceipt = () => simple(async () => apply(await databoxApi.fetchReceipt(props.messageId)))
 
 const PORTAL_URL = 'https://www.datovka.gov.cz'
@@ -135,7 +144,7 @@ const field = 'text-neutral-500'
       </div>
 
       <!-- Read-only viewer (the accountant): nothing to open, the stored files below are all she can get -->
-      <p v-if="readOnly && !detail.open.stored" class="rounded-md border border-neutral-200 bg-neutral-50 text-neutral-600 px-3 py-2" data-test="not-opened-read-only">
+      <p v-if="readOnly && !hasContent" class="rounded-md border border-neutral-200 bg-neutral-50 text-neutral-600 px-3 py-2" data-test="not-opened-read-only">
         {{ t('databox.detail.not_opened_read_only') }}
       </p>
 
@@ -150,7 +159,7 @@ const field = 'text-neutral-500'
             {{ t('databox.open.portal') }}
           </a>
         </div>
-        <template v-else>
+        <template v-else-if="!emailBox">
           <p v-if="capableMissing && !detail.open.stored" class="rounded-md border border-warning-500/50 bg-warning-50 text-warning-600 px-3 py-2" data-test="no-capable-login">
             {{ t('databox.open.no_capable_login') }}
             <router-link to="/admin/settings#databox" class="underline">{{ t('databox.open.go_settings') }}</router-link>
@@ -168,11 +177,29 @@ const field = 'text-neutral-500'
       <div v-if="detail.attachments?.length">
         <h3 class="font-medium mb-1">{{ t('databox.detail.attachments') }}</h3>
         <ul class="divide-y divide-neutral-100 border border-neutral-200 rounded-md">
-          <li v-for="a in detail.attachments" :key="a.index" class="flex items-center justify-between px-3 py-1.5">
-            <span>{{ a.name }} <span class="text-xs text-neutral-500">({{ formatBytes(a.size) }})</span></span>
-            <a :href="databoxApi.attachmentUrl(detail.id, a.index)" target="_blank" rel="noopener" class="text-primary-700 hover:underline text-xs">{{ t('common.download') }}</a>
+          <li v-for="a in detail.attachments" :key="a.index" class="flex items-center justify-between gap-3 px-3 py-1.5">
+            <span class="min-w-0 wrap-anywhere">{{ a.name }} <span class="text-xs text-neutral-500">({{ formatBytes(a.size) }})</span></span>
+            <a :href="databoxApi.attachmentUrl(detail.id, a.index)" target="_blank" rel="noopener" class="shrink-0 text-primary-700 hover:underline text-xs">{{ t('common.download') }}</a>
           </li>
         </ul>
+        <!-- The portal's e-mail names the box but not the message: say where the files come from and how they got here. -->
+        <div v-if="detail.attachments_source === 'portal'" class="mt-1 text-xs text-neutral-600 space-y-1" data-test="portal-files-note">
+          <p>{{ t('databox.portal.note', { date: formatDateTime(detail.portal_sent_at) }) }} {{ t(`databox.portal.basis.${detail.portal_match_basis}`) }}</p>
+          <button v-if="!readOnly" type="button" :disabled="busy" class="cursor-pointer text-primary-700 hover:underline disabled:opacity-50" data-test="portal-unassign" @click="unassignPortalEmail">
+            {{ t('databox.portal.unassign') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Files the application could not assign by itself; the server offers them to the owner only -->
+      <div v-if="detail.portal_waiting.length" class="rounded-md border border-warning-500/50 bg-warning-50 px-3 py-2 space-y-2" data-test="portal-waiting">
+        <p class="text-warning-600">{{ t('databox.portal.waiting') }}</p>
+        <div v-for="m in detail.portal_waiting" :key="m.id" class="flex items-center justify-between gap-3">
+          <span class="min-w-0 wrap-anywhere"><span class="text-neutral-500">{{ formatDateTime(m.sent_at) }}</span> {{ m.files.map(f => f.name).join(', ') }}</span>
+          <button type="button" :disabled="busy" class="cursor-pointer shrink-0 h-8 px-3 rounded-md border border-neutral-300 bg-surface text-xs hover:bg-neutral-50 disabled:opacity-50" @click="assignPortalEmail(m.id)">
+            {{ t('databox.portal.assign') }}
+          </button>
+        </div>
       </div>
 
       <div class="flex flex-wrap gap-2">

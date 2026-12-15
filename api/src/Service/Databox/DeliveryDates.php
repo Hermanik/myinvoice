@@ -32,6 +32,12 @@ final class DeliveryDates
      */
     public const STATE_NAME_PRESUMED_DELIVERED = 'delivered_presumed';
 
+    /**
+     * The same, but known from the citizen portal (Portál občana): it mails the files of a message only once the message
+     * has been delivered, so the message was delivered on the day of that e-mail at the latest.
+     */
+    public const STATE_NAME_PORTAL_DELIVERED = 'delivered_portal';
+
     /** UI state name of an ISDS message state. */
     public static function stateName(?int $status): string
     {
@@ -48,19 +54,28 @@ final class DeliveryDates
     }
 
     /**
-     * The day a message that exists only as a notification e-mail was delivered at the latest, or null when that does not
-     * apply (the box system confirmed it with a real state, it is not in state 4, the sender excluded the fiction, the
-     * delivery time is unknown, or the fiction day is not over yet).
+     * The day a message that exists only as a notification e-mail was delivered at the latest: the day the citizen portal
+     * mailed its files, or the fiction day once it is over, whichever came first. Null when that does not apply (the box
+     * system confirmed the message with a real state, it is not in state 4) or is not known: no files from the portal and
+     * no fiction (excluded by the sender, the delivery time is unknown, or the fiction day is not over yet).
      *
-     * @param array<string,mixed> $message stored row (status, source, delivery_time, allow_subst_delivery)
+     * @param array<string,mixed> $message stored row (status, source, delivery_time, allow_subst_delivery, portal_sent_at)
+     * @return array{date:\DateTimeImmutable, state:string}|null the day and the UI state name that says what it rests on
      */
-    public static function presumedDeliveryDate(array $message, \DateTimeInterface $now): ?\DateTimeImmutable
+    public static function presumedDelivery(array $message, \DateTimeInterface $now): ?array
     {
         if (($message['status'] ?? null) !== self::STATE_DELIVERED_TO_BOX || ($message['source'] ?? null) !== 'email') {
             return null;
         }
         $fiction = self::fictionDateOf($message);
-        return $fiction !== null && self::isBeforeToday($fiction, $now) ? $fiction : null;
+        $fictionIsOver = $fiction !== null && self::isBeforeToday($fiction, $now);
+        if (($message['portal_sent_at'] ?? null) !== null) {
+            $portal = (new \DateTimeImmutable((string) $message['portal_sent_at']))->setTime(0, 0);
+            if (!$fictionIsOver || $portal <= $fiction) {
+                return ['date' => $portal, 'state' => self::STATE_NAME_PORTAL_DELIVERED];
+            }
+        }
+        return $fictionIsOver ? ['date' => $fiction, 'state' => self::STATE_NAME_PRESUMED_DELIVERED] : null;
     }
 
     /** The fiction day of a message put into the box on $deliveredToBox is before today (that day itself is not over until midnight). */

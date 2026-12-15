@@ -157,7 +157,7 @@ test('the e-mail notice mode: settings section, add-box choice, badge and portal
   assert.match(page, /<ComposeModal v-if="composing" :boxes="sendableBoxes"/, 'nothing can be sent from a box without a login')
   const detail = await read('components/databox/MessageDetail.vue')
   assert.match(detail, /v-if="detail\.source === 'email'"[^>]*data-test="source-email-badge"/)
-  assert.match(detail, /const canOpen = computed\(\(\) => isReceived\.value && !emailOnly\.value &&/)
+  assert.match(detail, /const canOpen = computed\(\(\) => isReceived\.value && !emailBox\.value &&/)
   assert.match(detail, /const PORTAL_URL = 'https:\/\/www\.datovka\.gov\.cz'/)
   assert.match(detail, /<a :href="PORTAL_URL"[^>]*data-test="portal-link"/)
   assert.match(detail, /<div v-if="emailOnly"[^>]*data-test="email-only-open"/)
@@ -212,6 +212,41 @@ test('the presumed delivery state: label with the day, same colour as a delivere
   const detail = await read('components/databox/MessageDetail.vue')
   assert.match(detail, /stateHelp\(detail, t\)/)
   assert.match(detail, /v-if="detail\.state === 'delivered_presumed'"[^>]*data-test="presumed-help"/)
+})
+
+test('files mailed by the citizen portal: origin under the attachments, assigning and taking away only for the owner', async () => {
+  const detail = await read('components/databox/MessageDetail.vue')
+  assert.match(detail, /const hasContent = computed\(\(\) => !!detail\.value\?\.attachments_source\)/)
+  assert.match(detail, /const emailOnly = computed\(\(\) => emailBox\.value && !hasContent\.value\)/, 'no "open it in the portal" next to the files')
+  assert.match(detail, /v-if="detail\.attachments_source === 'portal'"[^>]*data-test="portal-files-note"/)
+  assert.match(detail, /t\(`databox\.portal\.basis\.\$\{detail\.portal_match_basis\}`\)/)
+  assert.match(detail, /<button v-if="!readOnly"[^>]*data-test="portal-unassign" @click="unassignPortalEmail">/)
+  assert.match(detail, /v-if="detail\.portal_waiting\.length"[^>]*data-test="portal-waiting"/)
+  // Offices name files with long words joined by underscores: they must wrap, not push the download link out of the card.
+  assert.match(detail, /<span class="min-w-0 wrap-anywhere">\{\{ a\.name \}\}/)
+
+  assert.match(await read('pages/databox/DataboxPage.vue'), /@files-moved="loadMessages"/, 'one assignment can settle other messages of the list')
+
+  const api = await read('api/databox.ts')
+  assert.match(api, /assignPortalEmail: [\s\S]{0,80}api\.put<MessageDetail>\(`\/databox\/messages\/\$\{id\}\/portal-email`, \{ email_id: emailId \}\)/)
+  assert.match(api, /unassignPortalEmail: \(id: number\) => api\.delete<MessageDetail>\(`\/databox\/messages\/\$\{id\}\/portal-email`\)/)
+  assert.match(await read('utils/databox.ts'), /case 'delivered_portal':\s+case 'delivered_presumed':/)
+
+  const settings = await read('components/databox/EmailNoticeSettings.vue')
+  assert.match(settings, /v-if="summary\.portal_stored \|\| summary\.portal_waiting"/)
+})
+
+test('the citizen portal texts exist in both languages', async () => {
+  const [cs, en] = await Promise.all([read('i18n/cs.json'), read('i18n/en.json')].map(p => p.then(JSON.parse)))
+  for (const d of [cs.databox, en.databox]) {
+    for (const k of ['note', 'unassign', 'waiting', 'assign']) assert.ok(d.portal[k], `portal.${k}`)
+    for (const k of ['acceptance_time', 'only_candidate', 'manual']) assert.ok(d.portal.basis[k], `portal.basis.${k}`)
+    assert.match(d.state.delivered_portal, /\{date\}/)
+    assert.match(d.state_help.delivered_portal, /\{date\}/)
+    assert.match(d.portal.note, /\{date\}/)
+    for (const k of ['stored', 'assigned', 'waiting']) assert.match(d.email.summary_portal, new RegExp(`\\{${k}\\}`))
+    assert.match(d.email.how_portal, /portal\.gov\.cz/)
+  }
 })
 
 test('the ZFO and presumed delivery texts exist in both languages', async () => {

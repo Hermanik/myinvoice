@@ -44,11 +44,12 @@ final class DkimVerifier
      * @param string $rawBody Undecoded body exactly as received.
      * @param ?string $expectedFromDomain Domain of the sender as the rest of the app sees it; it
      *        must equal the domain of the signed From header (cross-check of two parsers).
+     * @param int $maxBodyBytes {@see DkimMessage::fromParts()}
      */
-    public function verify(string $rawHeader, string $rawBody, ?string $expectedFromDomain = null): DkimResult
+    public function verify(string $rawHeader, string $rawBody, ?string $expectedFromDomain = null, int $maxBodyBytes = DkimMessage::MAX_BODY_BYTES): DkimResult
     {
         try {
-            return $this->doVerify(DkimMessage::fromParts($rawHeader, $rawBody), $expectedFromDomain);
+            return $this->doVerify(DkimMessage::fromParts($rawHeader, $rawBody, $maxBodyBytes), $expectedFromDomain);
         } catch (DkimException $e) {
             return new DkimResult(false, $e->detail, $e->temporary);
         } catch (\Throwable) {

@@ -5069,6 +5069,7 @@
       "fiction": "Doručeno fikcí",
       "delivered": "Doručeno",
       "delivered_presumed": "Doručeno (nejpozději {date})",
+      "delivered_portal": "Doručeno (nejpozději {date})",
       "undeliverable": "Nedoručitelná",
       "erased": "Smazáno",
       "rejected": "Odmítnuto",
@@ -5080,6 +5081,7 @@
       "fiction": "Uplynulo 10 dní od dodání – zpráva je právně doručená fikcí.",
       "delivered": "Zpráva je právně doručená (přihlásil se oprávněný uživatel).",
       "delivered_presumed": "Aplikace zná zprávu jen z e-mailového upozornění, takže neví, jestli ji někdo otevřel dřív v portálu. Nejpozději {date} se zpráva doručila fikcí (10 dní od dodání do schránky).",
+      "delivered_portal": "Přílohy zprávy poslal {date} Portál občana. Posílá je až u doručené zprávy, takže nejpozději tento den byla zpráva právně doručená.",
       "undeliverable": "Schránka adresáta byla znepřístupněna, zpráva se nedoručila.",
       "erased": "Zpráva byla v ISDS smazána.",
       "rejected": "Zpráva byla odmítnuta (například kvůli viru).",
@@ -5309,6 +5311,7 @@
       "title": "E-mailová upozornění z datovky",
       "intro": "Schránku lze hlídat i bez přihlášení do systému datových schránek: aplikace čte oficiální e-mailová upozornění „Nová datová zpráva“, která systém posílá do vaší pošty. Čtení e-mailů nic nedoručí, takže nespustí žádné lhůty.",
       "how": "Nejdřív v portálu v Nastavení → Notifikace zapněte upozornění e-mailem (rozšířený obsah) a v poštovní schránce nastavte pravidlo, které je ukládá do samostatné složky.",
+      "how_portal": "Pokud chcete i přílohy zpráv, zapněte si v Portálu občana (portal.gov.cz) posílání datových zpráv e-mailem a ukládejte tyto e-maily do stejné složky.",
       "account": "IMAP účet (poštovní schránka)",
       "account_none": "– vyberte IMAP účet –",
       "no_accounts": "Zatím není nastavený žádný IMAP účet.",
@@ -5327,6 +5330,7 @@
       "scan_now": "Zkontrolovat teď",
       "saved": "Nastavení uloženo.",
       "summary": "Přečteno e-mailů: {fetched}, nové zprávy: {created} (z toho historických, bez upozornění: {historical}), už známé: {known}, přeskočeno: {ignored}, odmítnuto: {rejected}, pro nepřidanou schránku: {unknown}, nečitelných: {failed}, odeslaných upozornění: {alerts}.",
+      "summary_portal": "Portál občana – nové e-maily s přílohami: {stored}, přiřazeno ke zprávám: {assigned}, čeká na ruční přiřazení: {waiting}.",
       "box_hint": "Schránku pojmenujete sami – bez přihlášení se její typ ani majitel nedají zjistit. ID schránky (7 znaků) najdete v portálu datových schránek.",
       "box_id": "ID datové schránky",
       "box_type": "Typ schránky",
@@ -5347,6 +5351,17 @@
     "source": {
       "email": "z e-mailového upozornění",
       "zfo": "ze ZFO"
+    },
+    "portal": {
+      "note": "Soubory z e-mailu Portálu občana ({date}), ne z podepsaného originálu zprávy (ZFO).",
+      "basis": {
+        "acceptance_time": "E-mail přišel ve chvíli doručení této zprávy.",
+        "only_candidate": "E-mail neuvádí číslo zprávy; žádná jiná zpráva v této schránce k němu neodpovídá.",
+        "manual": "Ke zprávě je přiřadil majitel schránky."
+      },
+      "unassign": "Tyto soubory k této zprávě nepatří",
+      "waiting": "Portál občana poslal soubory, u kterých aplikace nepozná, ke které zprávě patří. Pokud patří k této, přiřaďte je.",
+      "assign": "Patří k této zprávě"
     },
     "zfo": {
       "button": "Nahrát ZFO",

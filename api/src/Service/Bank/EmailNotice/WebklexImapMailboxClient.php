@@ -15,22 +15,77 @@ final class WebklexImapMailboxClient implements ImapMailboxClientInterface
         $client = $this->client($settings);
         $client->connect();
         try {
-            $folder = $this->folder($client, $settings);
-            $messages = $folder->query()
-                ->all()
-                ->leaveUnread()
-                ->fetchOrderDesc()
-                ->limit(max(1, $limit))
-                ->get();
-
             $out = [];
-            foreach ($messages as $message) {
+            foreach ($this->newest($client, $settings, $limit, true) as $message) {
                 $out[] = $this->toNoticeMessage($message, $settings);
             }
             return $out;
         } finally {
             $client->disconnect();
         }
+    }
+
+    public function latestWithBodies(array $settings, int $limit, \Closure $wantsBody, int $maxBytes): array
+    {
+        $client = $this->client($settings);
+        $client->connect();
+        try {
+            $messages = $this->newest($client, $settings, $limit, false);
+            $wanted = array_filter($messages, static fn (object $m): bool => $wantsBody(trim((string) $m->getMessageId()) ?: null));
+            $sizes = $wanted === [] ? [] : $client->getConnection()
+                ->sizes(array_map(static fn (object $m): int => (int) $m->getUid(), array_values($wanted)))
+                ->validatedData();
+
+            $out = [];
+            $total = 0;
+            // Oldest first, so that the e-mails over the limit get their turn in the next call; smaller ones after them still fit.
+            foreach (array_reverse($messages, true) as $key => $message) {
+                $uid = (int) $message->getUid();
+                $size = (int) ($sizes[$uid] ?? 0);
+                $body = '';
+                if (isset($wanted[$key]) && $size <= $maxBytes) {
+                    if ($total + $size > $maxBytes) {
+                        continue;
+                    }
+                    $total += $size;
+                    $body = $this->rawBody($client, $uid);
+                }
+                $out[] = $this->noticeMessage($message, $settings, $body);
+            }
+            return array_reverse($out);
+        } finally {
+            $client->disconnect();
+        }
+    }
+
+    /**
+     * The newest e-mails of the folder, newest first, none of them marked as seen.
+     *
+     * @param array<string,mixed> $settings
+     * @return array<int|string,object>
+     */
+    private function newest(\Webklex\PHPIMAP\Client $client, array $settings, int $limit, bool $withBody): array
+    {
+        return $this->folder($client, $settings)->query()
+            ->all()
+            ->leaveUnread()
+            ->setFetchBody($withBody)
+            ->fetchOrderDesc()
+            ->limit(max(1, $limit))
+            ->get()
+            ->all();
+    }
+
+    /** The undecoded body, read without marking the e-mail seen. Never silently empty: the caller would take the e-mail for read. */
+    private function rawBody(\Webklex\PHPIMAP\Client $client, int $uid): string
+    {
+        // A second item makes the library return the answer by item name; the server answers BODY.PEEK[TEXT] as BODY[TEXT].
+        $answer = $client->getConnection()->fetch(['BODY.PEEK[TEXT]', 'RFC822.SIZE'], [$uid])->validatedData();
+        $body = $answer[$uid]['BODY[TEXT]'] ?? null;
+        if (!is_string($body)) {
+            throw new \RuntimeException('Poštovní server nevrátil obsah e-mailu.');
+        }
+        return $body;
     }
 
     /**
@@ -42,14 +97,21 @@ final class WebklexImapMailboxClient implements ImapMailboxClientInterface
         $text = (string) $message->getTextBody();
         $rawBody = method_exists($message, 'getRawBody') ? (string) $message->getRawBody() : ($html !== '' ? $html : $text);
         $body = $text !== '' ? $text : ($html !== '' ? $html : $rawBody);
+        return $this->noticeMessage($message, $settings, $rawBody, $this->normalizer->normalize($body));
+    }
 
+    /**
+     * @param array<string,mixed> $settings
+     */
+    private function noticeMessage(object $message, array $settings, string $rawBody, string $text = ''): BankEmailNoticeMessage
+    {
         return new BankEmailNoticeMessage(
             uid: (int) $message->getUid() ?: null,
             messageId: trim((string) $message->getMessageId()) ?: null,
             date: $this->messageDate($message),
             sender: MimeHeaderDecoder::decode((string) $message->getFrom()),
             subject: MimeHeaderDecoder::decode((string) $message->getSubject()),
-            text: $this->normalizer->normalize($body),
+            text: $text,
             raw: $rawBody,
             authResults: $this->authenticationResults($message),
             allowForwarded: (bool) ($settings['allow_forwarded'] ?? false),

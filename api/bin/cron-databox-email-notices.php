@@ -7,7 +7,8 @@ declare(strict_types=1);
  *
  * Watches the data boxes through the notification e-mails of the data box system: reads the configured mailbox folder
  * over IMAP (without marking anything read), proves each notice genuine by its DKIM signature, records the announced
- * message in the box named as its recipient and, when an alert address is set, mails one alert per new message.
+ * message in the box named as its recipient and, when an alert address is set, mails one alert per new message. The files
+ * of delivered messages that the citizen portal (Portál občana) mails to the same folder are stored with their messages.
  *
  * Nothing here logs in to the data box system, so reading never delivers a message. See
  * MyInvoice\Service\Databox\EmailNotice\DataboxEmailNoticeScanner.
@@ -33,7 +34,7 @@ $run = CronRun::start($conn->pdo(), 'cron-databox-email-notices');
 $scanner = $container->get(DataboxEmailNoticeScanner::class);
 
 $started = microtime(true);
-$counters = ['fetched', 'created', 'known_skipped', 'ignored', 'rejected', 'unknown_box', 'parse_failed', 'auth_deferred', 'alerts_sent', 'alert_errors', 'errors'];
+$counters = ['fetched', 'created', 'known_skipped', 'ignored', 'rejected', 'unknown_box', 'parse_failed', 'auth_deferred', 'portal_stored', 'portal_assigned', 'portal_waiting', 'alerts_sent', 'alert_errors', 'errors'];
 $summary = array_fill_keys($counters, 0) + ['suppliers' => 0, 'details' => []];
 
 // The cron serves every supplier that switched the watcher on, whichever supplier the configuration names as default.

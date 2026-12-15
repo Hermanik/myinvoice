@@ -21,6 +21,7 @@ use MyInvoice\Service\Databox\EmailNotice\DataboxEmailSettingsService;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNotice;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeAuthenticator;
 use MyInvoice\Service\Databox\EmailNotice\DatovkaNoticeParser;
+use MyInvoice\Service\Databox\EmailNotice\PortalNoticeParser;
 use MyInvoice\Service\IpMatcher;
 use MyInvoice\Service\Mail\Mailer;
 use MyInvoice\Tests\Support\Databox\DatovkaNoticeFixtures as F;
@@ -78,7 +79,7 @@ final class DataboxEmailSettingsTest extends DataboxIntegrationTestCase
         $scanner = new DataboxEmailNoticeScanner(
             $this->notices, $this->imapAccounts, $this->mailbox, new DatovkaNoticeParser(),
             new DatovkaNoticeAuthenticator(new EmailAuthenticationVerifier(new DkimVerifier(new ArrayDkimKeyResolver(), new FixedClock('2026-11-09 10:00:00 UTC')))),
-            $this->boxes, $this->messages, new RecordingEmailNoticeAlert(), new NullLogger(),
+            $this->boxes, $this->messages, new PortalNoticeParser(), $this->portalEmails, new RecordingEmailNoticeAlert(), new NullLogger(),
         );
         $this->settings = new DataboxEmailSettingsService($this->notices, $this->imapAccounts, $scanner);
 

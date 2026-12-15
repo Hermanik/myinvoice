@@ -22,15 +22,16 @@ final class DkimMessage
     /**
      * @param string $rawHeader The header block as received; the blank separator line may or may not be included.
      * @param string $rawBody The body as received, undecoded.
+     * @param int $maxBodyBytes A larger body is refused; only a caller that expects attachments raises it.
      * @throws DkimException when header block or body exceed the size caps.
      */
-    public static function fromParts(string $rawHeader, string $rawBody): self
+    public static function fromParts(string $rawHeader, string $rawBody, int $maxBodyBytes = self::MAX_BODY_BYTES): self
     {
         // Size caps first, before any copy is made of the (possibly hostile) input.
         if (strlen($rawHeader) > self::MAX_HEADER_BYTES) {
             throw new DkimException('dkim_header_too_large');
         }
-        if (strlen($rawBody) > self::MAX_BODY_BYTES) {
+        if (strlen($rawBody) > $maxBodyBytes) {
             throw new DkimException('dkim_message_too_large');
         }
 

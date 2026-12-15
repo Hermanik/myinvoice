@@ -96,6 +96,7 @@ const btn = 'cursor-pointer h-8 px-3 rounded-md border border-neutral-300 text-x
       <p class="text-sm text-neutral-700 mt-2">{{ t('databox.email.intro') }}</p>
       <p class="text-xs text-neutral-500">
         {{ t('databox.email.how') }}
+        {{ t('databox.email.how_portal') }}
         <a href="/manual?ch=42_Datove_schranky" target="_blank" rel="noopener" class="text-primary-700 hover:underline">{{ t('databox.help.manual_link') }}</a>
       </p>
 
@@ -143,6 +144,9 @@ const btn = 'cursor-pointer h-8 px-3 rounded-md border border-neutral-300 text-x
             fetched: summary.fetched, created: summary.created, historical: summary.historical, known: summary.known_skipped, ignored: summary.ignored,
             rejected: summary.rejected, unknown: summary.unknown_box, failed: summary.parse_failed, alerts: summary.alerts_sent,
           }) }}
+          <span v-if="summary.portal_stored || summary.portal_waiting" class="block">{{ t('databox.email.summary_portal', {
+            stored: summary.portal_stored, assigned: summary.portal_assigned, waiting: summary.portal_waiting,
+          }) }}</span>
           <span v-if="summary.status === 'error' && summary.message" class="block text-danger-500">{{ summary.message }}</span>
         </div>
 

@@ -5,20 +5,18 @@ declare(strict_types=1);
 namespace MyInvoice\Service\Bank\EmailNotice;
 
 /**
- * Dekódování MIME hlaviček avíz (Subject, From) na UTF-8 (issue #58).
+ * Decodes the MIME headers of a notice (Subject, From, attachment names) to UTF-8 (issue #58).
  *
- * Obě standardní funkce mají slepé místo, kvůli kterému mizela diakritika:
- *  - `iconv_mime_decode(…, 'UTF-8')` sice umí dekódovat i windows-1250
- *    encoded-word, ale NEenkódovaný (literal) 8-bit/UTF-8 text v hlavičce bere
- *    jako us-ascii a high bajty zahodí → „ČSOB" i „Avízo" doslova přijdou o
- *    diakritiku („SOB"/„Avzo"), i když jsou ve validním UTF-8.
- *  - `mb_decode_mimeheader()` literal text zachová, ale windows-1250
- *    encoded-word neumí (mbstring tu sadu na tomto buildu nemá).
+ * Both standard functions have a blind spot that used to lose diacritics:
+ *  - `iconv_mime_decode(…, 'UTF-8')` decodes windows-1250 encoded-words as well, but takes a NON-encoded (literal)
+ *    8-bit / UTF-8 text in the header for us-ascii and drops its high bytes: "ČSOB" and "Avízo" lose their accents
+ *    ("SOB" / "Avzo") although they are valid UTF-8.
+ *  - `mb_decode_mimeheader()` keeps literal text, but cannot decode a windows-1250 encoded-word (mbstring does not
+ *    know that charset in this build).
  *
- * Proto: je-li v hlavičce RFC 2047 encoded-word (`=?charset?B/Q?…?=`), necháme
- * ho dekódovat `iconv_mime_decode` (respektuje uvedenou sadu vč. windows-1250);
- * jinak je to literal text, který jen překódujeme přes EmailCharsetNormalizer
- * (windows-1250 → UTF-8) BEZ zahazování bajtů.
+ * So a header with an RFC 2047 encoded-word (`=?charset?B/Q?…?=`) goes to `iconv_mime_decode` (which respects the named
+ * charset including windows-1250); anything else is literal text that EmailCharsetNormalizer only converts
+ * (windows-1250 -> UTF-8) WITHOUT dropping bytes.
  */
 final class MimeHeaderDecoder
 {
@@ -30,12 +28,32 @@ final class MimeHeaderDecoder
         }
 
         if (str_contains($value, '=?') && function_exists('iconv_mime_decode')) {
-            $decoded = @iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
+            $decoded = @iconv_mime_decode(self::joinEncodedWords($value), ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
             if (is_string($decoded) && trim($decoded) !== '') {
                 return EmailCharsetNormalizer::toUtf8(trim($decoded));
             }
         }
 
         return EmailCharsetNormalizer::toUtf8($value);
+    }
+
+    /**
+     * Joins neighbouring encoded-words of the same charset and encoding into one. Some mailers (.NET, so also the citizen
+     * portal) cut a long text by bytes and split a multi-byte character between two words, which RFC 2047 forbids and
+     * `iconv_mime_decode` refuses.
+     */
+    private static function joinEncodedWords(string $value): string
+    {
+        return preg_replace_callback(
+            '/=\?([^?\s]+)\?([BQ])\?[^?\s]*\?=(?:\s+=\?\1\?\2\?[^?\s]*\?=)+/i',
+            static function (array $run): string {
+                preg_match_all('/=\?[^?\s]+\?[BQ]\?([^?\s]*)\?=/i', $run[0], $words);
+                $text = strtoupper($run[2]) === 'B'
+                    ? base64_encode(implode('', array_map('base64_decode', $words[1])))
+                    : implode('', $words[1]);
+                return "=?{$run[1]}?{$run[2]}?{$text}?=";
+            },
+            $value,
+        ) ?? $value;
     }
 }

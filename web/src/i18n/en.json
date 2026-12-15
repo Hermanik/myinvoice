@@ -5060,6 +5060,7 @@
       "fiction": "Delivered by fiction",
       "delivered": "Delivered",
       "delivered_presumed": "Delivered (at the latest {date})",
+      "delivered_portal": "Delivered (at the latest {date})",
       "undeliverable": "Undeliverable",
       "erased": "Erased",
       "rejected": "Rejected",
@@ -5071,6 +5072,7 @@
       "fiction": "10 days have passed since arrival - the message is legally delivered by fiction.",
       "delivered": "The message is legally delivered (an authorized user logged in).",
       "delivered_presumed": "The application knows this message from the e-mail notice only, so it cannot tell whether somebody opened it earlier in the portal. It was delivered by fiction on {date} at the latest (10 days after it arrived in the box).",
+      "delivered_portal": "The citizen portal (Portál občana) mailed the files of the message on {date}. It sends them only once a message has been delivered, so the message was legally delivered on that day at the latest.",
       "undeliverable": "The recipient box was made inaccessible; the message was not delivered.",
       "erased": "The message was erased in ISDS.",
       "rejected": "The message was rejected (for example because of a virus).",
@@ -5300,6 +5302,7 @@
       "title": "E-mail notices from the data box system",
       "intro": "A box can be watched without logging in to the data box system: the application reads the official \"new data message\" notices the system sends to your mailbox. Reading e-mails delivers nothing, so it starts no legal deadlines.",
       "how": "First turn on e-mail notices (extended content) in the portal under Nastavení → Notifikace and set up a rule in your mailbox that files them in a folder of their own.",
+      "how_portal": "If you also want the attachments, turn on sending data messages by e-mail in the citizen portal (Portál občana, portal.gov.cz) and file those e-mails in the same folder.",
       "account": "IMAP account (mailbox)",
       "account_none": "– choose an IMAP account –",
       "no_accounts": "No IMAP account is set up yet.",
@@ -5318,6 +5321,7 @@
       "scan_now": "Check now",
       "saved": "Settings saved.",
       "summary": "E-mails read: {fetched}, new messages: {created} (of which historical, without alert: {historical}), already known: {known}, skipped: {ignored}, rejected: {rejected}, for a box that is not added: {unknown}, unreadable: {failed}, alerts sent: {alerts}.",
+      "summary_portal": "Citizen portal – new e-mails with attachments: {stored}, assigned to messages: {assigned}, waiting to be assigned by hand: {waiting}.",
       "box_hint": "You name the box yourself – without a login its type and owner cannot be found out. The 7-character box ID is shown in the data box portal.",
       "box_id": "Data box ID",
       "box_type": "Box type",
@@ -5338,6 +5342,17 @@
     "source": {
       "email": "from an e-mail notice",
       "zfo": "from a ZFO"
+    },
+    "portal": {
+      "note": "Files from an e-mail of the citizen portal ({date}), not from the signed original of the message (ZFO).",
+      "basis": {
+        "acceptance_time": "The e-mail came at the moment this message was delivered.",
+        "only_candidate": "The e-mail does not state the message number; no other message in this box matches it.",
+        "manual": "The owner of the box assigned them to the message."
+      },
+      "unassign": "These files do not belong to this message",
+      "waiting": "The citizen portal sent files and the application cannot tell which message they belong to. If it is this one, assign them.",
+      "assign": "Belongs to this message"
     },
     "zfo": {
       "button": "Upload ZFO",

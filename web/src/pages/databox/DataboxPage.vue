@@ -233,7 +233,7 @@ const chip = 'h-8 px-3 rounded-md border text-xs cursor-pointer'
           </div>
         </div>
 
-        <MessageDetailPanel v-if="selectedId" :message-id="selectedId" :read-only="readOnly" @close="selectedId = null; syncQuery()" @changed="onChanged" />
+        <MessageDetailPanel v-if="selectedId" :message-id="selectedId" :read-only="readOnly" @close="selectedId = null; syncQuery()" @changed="onChanged" @files-moved="loadMessages" />
       </div>
     </template>
 
