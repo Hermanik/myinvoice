@@ -294,6 +294,9 @@ final class DataboxEmailSettingsTest extends DataboxIntegrationTestCase
             self::assertStringContainsString('https://www.datovka.gov.cz', $body, $template);
             self::assertStringContainsString(F::DM_ID, $body, $template);
             self::assertStringContainsString('od finančního úřadu', $body, $template);
+
+            $other = preg_replace('/\s+/u', ' ', strip_tags($twig->render($template, ['is_tax_office' => false] + $vars)));
+            self::assertStringContainsString('dorazila nová zpráva. Upozornění', $other, "$template: no space before the full stop");
         }
     }
 }
